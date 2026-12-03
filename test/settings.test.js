@@ -7,15 +7,21 @@ const path = require('node:path');
 const { install } = require('./helpers/vortex-stub');
 
 const stub = install();
-const { settingsReducer, SET_REMOVE_DISABLED_ARCHIVES } =
-  require(path.join(__dirname, '..', 'lib', 'settings.js'));
+const {
+  settingsReducer,
+  SET_REMOVE_DISABLED_ARCHIVES,
+  SET_KEEP_INI_ON_UPDATE,
+} = require(path.join(__dirname, '..', 'lib', 'settings.js'));
 test.after(() => stub.restore());
 
-test('the toggle defaults to on', () => {
-  assert.deepEqual(settingsReducer.defaults, { removeDisabledArchives: true });
+test('both toggles default to on', () => {
+  assert.deepEqual(settingsReducer.defaults, {
+    removeDisabledArchives: true,
+    keepIniOnUpdate: true,
+  });
 });
 
-test('the reducer honours the action payload without mutating the old state', () => {
+test('the archive toggle honours the action payload without mutating the old state', () => {
   const before = { removeDisabledArchives: true };
   const reduce = settingsReducer.reducers[SET_REMOVE_DISABLED_ARCHIVES];
 
@@ -24,4 +30,15 @@ test('the reducer honours the action payload without mutating the old state', ()
   assert.equal(after.removeDisabledArchives, false);
   assert.equal(before.removeDisabledArchives, true, 'previous state must stay untouched');
   assert.notEqual(after, before);
+});
+
+test('the keep-.ini toggle honours the action payload and leaves the other setting alone', () => {
+  const before = { removeDisabledArchives: false, keepIniOnUpdate: true };
+  const reduce = settingsReducer.reducers[SET_KEEP_INI_ON_UPDATE];
+
+  const after = reduce(before, false);
+
+  assert.equal(after.keepIniOnUpdate, false);
+  assert.equal(after.removeDisabledArchives, false, 'the other setting must survive');
+  assert.equal(before.keepIniOnUpdate, true);
 });

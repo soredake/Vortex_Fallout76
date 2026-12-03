@@ -42,6 +42,21 @@ test('once() subscribes to the events that keep the archive list fresh', () => {
   assert.equal(typeof calls.events['gamemode-activated'], 'function');
   assert.equal(typeof calls.events['profile-did-change'], 'function');
   assert.equal(typeof calls.asyncHandlers['did-deploy'], 'function');
+  assert.equal(typeof calls.asyncHandlers['will-remove-mods'], 'function');
   assert.equal(calls.stateChanges.length, 1);
   assert.deepEqual(calls.stateChanges[0].keyPath, ['persistent', 'profiles']);
+});
+
+test('the registered installer runs with the extension API attached', async () => {
+  const { context, calls } = makeContext();
+  main(context);
+
+  // A container-only archive: nothing has to touch the file system, so this checks
+  // the wiring (API passed through) rather than the install logic.
+  const result = await calls.installers[0][3](['Mod.ba2'], undefined, 'fallout76',
+    undefined, undefined, undefined, undefined, undefined);
+
+  assert.deepEqual(result.instructions,
+    [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] },
+      { type: 'copy', source: 'Mod.ba2', destination: 'Mod.ba2' }]);
 });

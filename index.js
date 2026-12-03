@@ -9,6 +9,7 @@ const { selectors, util } = require('vortex-api');
 const { GAME_ID, STEAM_APP_ID, TOOLS } = require('./lib/game');
 const { findGame, findExecutable } = require('./lib/discovery');
 const { testForArchives, installAndRegisterArchives } = require('./lib/installer');
+const { keepIniFilesBeforeRemoval } = require('./lib/ini-rescue');
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
 const { migrate200 } = require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
@@ -84,8 +85,14 @@ function main(context) {
   });
 
   // The installer records each mod's .ba2 files as the `ba2archives` attribute;
-  // that attribute is what the archive list is built from.
-  context.registerInstaller('fallout76-installer', 25, testForArchives, installAndRegisterArchives);
+  // that attribute is what the archive list is built from. It also records the
+  // mod's .ini files, and needs the API to read the settings and to tell an
+  // update from a reinstall, so Vortex's installer callback is wrapped here.
+  const installMod = (files, extractPath, gameId, progressDelegate, choices, unattended,
+    archivePath, details) => installAndRegisterArchives(files, extractPath, gameId,
+    progressDelegate, choices, unattended, archivePath, details, context.api);
+
+  context.registerInstaller('fallout76-installer', 25, testForArchives, installMod);
 
   context.registerMigration((oldVersion) => migrate200(context.api, oldVersion));
 
@@ -134,6 +141,13 @@ function main(context) {
       const profile = profileById(context.api, profileId);
       if (profile) await updateArchiveList(profile, context.api);
     });
+
+    // Replacing a mod undeploys the old version before the new archive is
+    // installed, which would delete the .ini files the user edited. Vortex emits
+    // this before that undeployment, so the files are still readable here. It is
+    // awaited, so the copies are on disk before the installer runs.
+    context.api.onAsync('will-remove-mods', (gameId, modIds, options) =>
+      keepIniFilesBeforeRemoval(context.api, gameId, modIds, options));
   });
 
   return true;

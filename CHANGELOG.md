@@ -28,6 +28,10 @@ dump of commit subjects.
 
 ### Added
 
+- Updating a mod no longer overwrites the `.ini` files it ships: the copies you
+  have been editing in the game folder are kept, so your changes survive the
+  update. Reinstalling a mod still puts the mod's own `.ini` files back. The new
+  **Keep .ini changes when a mod is updated** setting (on by default) controls it.
 - `mod-order.txt`, next to `Fallout76Custom.ini`, lists the archives that have to
   load after all others. It ships with `HUDModLoader.ba2` and `ChatMod.ba2` so
   HUDModLoader stays last and Text Chat still gets the final slot
