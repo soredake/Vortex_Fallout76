@@ -25,3 +25,57 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+  # scripts/package.js shells out to `zip`, and only falls back to PowerShell on
+  # Windows, so nowhere else in CI runs that branch. The release job packages with
+  # the same script and uploads whatever it produced, so this checks the archive
+  # itself: name, integrity, and that it holds the runtime files and nothing else.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install zip if the image lacks it
+        run: command -v zip >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y zip)
+
+      - name: Build the archive
+        run: npm run package
+
+      - name: Check the archive
+        run: |
+          set -eu
+          version=$(node -p "require('./info.json').version")
+          archive="dist/Vortex_Fallout76-${version}.zip"
+          test -f "$archive" || { echo "::error::$archive was not built"; exit 1; }
+
+          unzip -t "$archive" > /dev/null
+          # Normalise what the listing prints: Info-ZIP on Windows shows separators as
+          # backslashes even though the archive stores forward slashes, and CRLF line
+          # endings would break the exact matches below.
+          entries=$(unzip -Z1 "$archive" | tr -d '\r' | tr '\\' '/')
+
+          for required in index.js info.json LICENSE README.md; do
+            echo "$entries" | grep -Fxq "$required" \
+              || { echo "::error::$required is missing from $archive"; exit 1; }
+          done
+
+          # Every module the entry point requires has to be in there, which is the
+          # failure the release path cares about: index.js ships, lib/ does not.
+          for module in lib/*.js; do
+            echo "$entries" | grep -Fxq "$module" \
+              || { echo "::error::$module is missing from $archive"; exit 1; }
+          done
+
+          echo "$entries" | grep -q '^assets/' \
+            || { echo "::error::assets/ is missing from $archive"; exit 1; }
+
+          if echo "$entries" | grep -qE '^(test|scripts|dist)/'; then
+            echo "::error::$archive contains development files"
+            exit 1
+          fi
+
+          echo "Packaged $archive with $(echo "$entries" | wc -l) entries"

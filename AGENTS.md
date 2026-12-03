@@ -121,6 +121,8 @@ With no path argument the runner discovers the test files itself, so this is the
 
 The tests stub Vortex-only modules so pure installer behavior can run in plain Node.js. Do not add Vortex runtime dependencies to test setup when a stub or pure function is sufficient.
 
+CI also runs a `package` job: `npm run package` on Linux, which is the only place the script's `zip` branch executes (this machine has no `zip`, so local builds take the PowerShell fallback). The job then checks the archive's name against `info.json`, its integrity, that every `lib/*.js` module and `assets/` are inside it, and that no `test/`, `scripts/` or `dist/` entry shipped.
+
 Before completing changes:
 
 1. Run the complete test suite with `npm test`.
