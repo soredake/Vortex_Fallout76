@@ -5,48 +5,11 @@ const assert = require('node:assert');
 const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
+const { makeContext } = require('./helpers/context');
 
 const stub = install();
 const { default: main } = require(path.join(__dirname, '..', 'index.js'));
 test.after(() => stub.restore());
-
-// A recording stand-in for Vortex's extension context. This cannot prove the
-// handlers work inside Vortex, but it does catch a hook that was dropped while
-// wiring index.js, which no other test covers.
-function makeContext() {
-  const calls = {
-    reducers: [],
-    games: [],
-    installers: [],
-    migrations: [],
-    settings: [],
-    events: {},
-    stateChanges: [],
-    asyncHandlers: {},
-    once: null,
-  };
-
-  const api = {
-    store: { getState: () => ({ settings: {}, persistent: { profiles: {} } }) },
-    getState() { return this.store.getState(); },
-    events: { on: (name, handler) => { calls.events[name] = handler; } },
-    onStateChange: (keyPath, handler) => calls.stateChanges.push({ keyPath, handler }),
-    onAsync: (name, handler) => { calls.asyncHandlers[name] = handler; },
-  };
-
-  const context = {
-    api,
-    requireVersion: () => {},
-    registerReducer: (...args) => calls.reducers.push(args),
-    registerGame: (game) => calls.games.push(game),
-    registerInstaller: (...args) => calls.installers.push(args),
-    registerMigration: (migration) => calls.migrations.push(migration),
-    registerSettings: (...args) => calls.settings.push(args),
-    once: (handler) => { calls.once = handler; },
-  };
-
-  return { context, calls };
-}
 
 test('main registers the game, installer, migration, settings and reducer', () => {
   const { context, calls } = makeContext();
