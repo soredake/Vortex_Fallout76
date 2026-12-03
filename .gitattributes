@@ -1,0 +1,6 @@
+# Fallout 76 is a Windows-only game and Vortex ships CRLF JavaScript, so the
+# extension sources are checked out with CRLF. Markdown stays LF so GitHub renders
+# diffs without whole-file noise.
+*.js   text eol=crlf
+*.json text eol=crlf
+*.md   text eol=lf
