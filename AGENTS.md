@@ -1,0 +1,122 @@
+# AGENTS.md
+
+## Repository purpose
+
+This repository is a Vortex game extension for Fallout 76. It registers the game with Vortex, provides an installer for BA2 archives and mod layout, and maintains Fallout 76 INI settings.
+
+The extension is primarily CommonJS JavaScript and runs inside Vortex's Electron/Node.js environment.
+
+## Runtime environment
+
+- Use Node.js APIs and CommonJS (`require(...)` / `module.exports`) in this repository.
+- Vortex extension code may use Node.js APIs, Electron APIs exposed by Vortex, and Vortex's extension APIs. CommonJS modules are the established style.
+- Do not assume browser-only JavaScript is sufficient for file-system or process operations.
+- Prefer APIs that work across Vortex-supported Windows environments. Fallout 76 paths and INI files are Windows-oriented; use `path.join`, `path.extname`, and `path.basename` rather than hard-coding `/` or `\\` separators.
+- TypeScript may be used only when consistent with the surrounding project and build setup. This repository currently has no TypeScript compiler or package manifest, so plain JavaScript is preferred unless a task explicitly introduces a TypeScript build.
+- Preserve compatibility with Vortex's runtime. Do not add modern Node.js or package dependencies unless they are available to Vortex and the extension explicitly declares/supports them.
+
+## Useful information about developing extensions
+
+- [ba2-toolkit](https://github.com/soredake/ba2-toolkit) — used for parsing Bethesda `.ba2` archives.
+- [Vortex repository](https://github.com/Nexus-Mods/Vortex)
+- [Vortex wiki](https://github.com/Nexus-Mods/Vortex/wiki)
+- [How to test a game extension](https://github.com/Nexus-Mods/Vortex/wiki/How-to-test-a-game-extension)
+- [Creating a game extension](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension)
+- [Introduction to Vortex extensions](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Introduction-to-Vortex-extensions)
+- [Creating a theme](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-theme)
+- [Game detection](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Game-detection)
+- [Adding a main page](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Adding-a-main-page)
+- [Adding a load-order page](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Adding-a-load-order-page)
+- [Building UI with Vortex and React](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Building-UI-with-Vortex-and-React)
+- [Packaging an extension](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Packaging-an-extension)
+- [API events](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-Reference-API-events)
+- [Icons](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-Reference-Icons)
+- [Styles](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-Reference-Styles)
+- [How to package a game extension](https://github.com/Nexus-Mods/Vortex/wiki/How-to-package-a-game-extension)
+- [How to upload an extension to Nexus](https://github.com/Nexus-Mods/Vortex/wiki/How-to-upload-an-extension-to-nexus)
+
+## Key Vortex APIs used here
+
+- `vortex-api`: game registration, settings reducers, Redux/state selectors, notifications, file helpers, logging, settings UI, and extension lifecycle.
+- `react` / `react-redux`: settings UI and Redux connection.
+- `bluebird`: Promise implementation used in existing Vortex extension code.
+- `winapi-bindings`: Windows game discovery and registry access.
+- `semver`: extension migration/version checks.
+- `vortex-parse-ini`: Fallout 76 INI reading and writing.
+
+Use Vortex APIs through the imports already established in `index.js`. If an API is unfamiliar, check the installed Vortex sources/types or Vortex documentation rather than inventing a signature.
+
+## Project layout
+
+- `index.js`: main extension entry point. It contains game registration, installer logic, INI management, settings UI, and exported test helpers.
+- `info.json`: extension metadata and version.
+- `README.md`: user installation and project information.
+- `test/install-paths.test.js`: tests archive destination and wrapper-folder behavior.
+- `assets/`: game and tool images.
+
+Keep public behavior in `index.js` and expose focused internals through `_installPaths` only when needed for automated tests.
+
+## Development rules
+
+- Follow CommonJS conventions and the existing module style.
+- Keep functions focused and pure when practical. Installer content transformations should remain testable outside Vortex.
+- Use `async`/`await` for new asynchronous code when it improves readability, but preserve the existing Bluebird/Vortex conventions where they are already in use.
+- Treat Vortex state and mod metadata as potentially incomplete. Uninstalled mods may leave stale profile state; missing records, attributes, and folders must not crash the extension.
+- Use `util.getSafe` or explicit existence checks for nested Vortex state.
+- Preserve unknown/manual INI entries unless the setting or behavior explicitly requires removing them.
+- Preserve file formatting when editing text INIs:
+  - Retain existing line endings where practical.
+  - Preserve BOMs.
+  - Do not rewrite a file when its content is unchanged.
+- Use case-insensitive and separator-normalized matching for Windows/game archive paths.
+- Avoid broad wrapper-folder stripping. Do not change destination behavior without first checking `test/install-paths.test.js`.
+- Avoid direct mutation of shared Vortex state unless dispatching or documented state mutation patterns require it.
+- Keep notifications user-facing and actionable. Use stable notification IDs.
+- Log caught operational errors with Vortex's `log` API instead of silently discarding them.
+
+## Fallout 76 specifics
+
+- The game ID is `fallout76`.
+- Steam app ID: `1151340`.
+- Xbox package ID: `BethesdaSoftworks.Fallout76-PC`.
+- The default mod-data folder is `Data`.
+- Fallout 76 archive files use `.ba2`.
+- Standard Data subfolders include `interface`, `meshes`, `music`, `scripts`, `sound`, `strings`, `textures`, `materials`, `programs`, `video`, and `vis`; their internal structure must be retained.
+- `Fallout76Custom.ini` is maintained in `My Games/Fallout 76` under the Vortex documents path.
+- Game executable detection must support Steam (`Fallout76.exe`) and Xbox (`Project76_GamePass.exe`).
+
+## Testing
+
+Run tests with Node.js 22+ (Node's built-in test runner):
+
+```powershell
+node --test test/*.test.js
+```
+
+Run an individual suite when iterating:
+
+```powershell
+node --test test/install-paths.test.js
+```
+
+The tests stub Vortex-only modules so pure installer behavior can run in plain Node.js. Do not add Vortex runtime dependencies to test setup when a stub or pure function is sufficient.
+
+Before completing changes:
+
+1. Run the complete test suite.
+2. Run `git diff --check` in the repository.
+3. Review the diff to ensure only intended files changed.
+4. Run the extension through Vortex and verify the specific behavior when Vortex runtime behavior, state shape, or Electron/Windows integration may be involved.
+
+## Change checklist
+
+- Preserve game discovery for both Steam and Xbox.
+- Preserve `Fallout76Custom.ini` archive filtering semantics.
+- Add or update tests for installer layout changes.
+- Update `README.md` or metadata only when user-visible or version behavior changes.
+
+## Commits and generated files
+
+- Do not commit secrets, Vortex state, game installations, or temporary test files.
+- Keep comments accurate and concise; remove comments that duplicate obvious code.
+- If a change alters a behavior documented in tests, update the relevant test rather than weakening assertions.
