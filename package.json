@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Vortex game extension for Fallout 76",
+  "scripts": {
+    "test": "node --test"
+  }
+}
