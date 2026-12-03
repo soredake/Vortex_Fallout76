@@ -35,6 +35,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Validate tag matches info.json version
         run: |
           info_version=$(node -p "require('./info.json').version")
@@ -59,12 +63,16 @@ jobs:
           fi
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
 
+      # scripts/package.js is the single source of truth for what ships: the
+      # release runs it rather than keeping a second copy of the file list that
+      # can drift. It prefers `zip`, so make sure the runner has one.
+      - name: Ensure zip is available
+        run: command -v zip >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y zip)
+
       - name: Package extension zip
         run: |
-          # Everything the extension needs at runtime: index.js, its lib/ modules,
-          # metadata and assets. Anything new that ships has to be listed here.
-          zip -r "Vortex_Fallout76-${version}.zip" \
-            index.js info.json assets LICENSE README.md lib
+          npm run package
+          test -f "dist/Vortex_Fallout76-${version}.zip"
 
       - name: Build release notes from CHANGELOG.md
         run: |
@@ -93,5 +101,5 @@ jobs:
           tag_name: ${{ steps.tags.outputs.release_tag }}
           name: ${{ steps.tags.outputs.release_tag }}
           body_path: release-notes.md
-          files: Vortex_Fallout76-${{ env.version }}.zip
+          files: dist/Vortex_Fallout76-${{ env.version }}.zip
           prerelease: ${{ contains(steps.tags.outputs.release_tag, '-') }}

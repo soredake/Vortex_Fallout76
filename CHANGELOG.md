@@ -30,6 +30,8 @@ dump of commit subjects.
   Vortex, but releases now ship the `lib` folder next to `index.js`.
 - A release artifact is only built when the tests pass, and the release notes come
   from this file instead of being generated from commit subjects.
+- The release is packaged by the same `npm run package` used locally, so a build
+  made for testing in Vortex and the published download contain the same files.
 - Xbox / Game Pass installs are found through their `Content` folder, so mods
   deploy to the `Data` folder the game actually reads.
 - A mod whose only top-level file is an `.ini` keeps its folder. It used to be

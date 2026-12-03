@@ -7,9 +7,10 @@
 // Run with `npm run package`. Output: dist/Vortex_Fallout76-<version>.zip, which
 // is git-ignored.
 //
-// Keep FILES in sync with the "Package extension zip" step in
-// .github/workflows/release.yml. Anything the extension loads at runtime has to
-// be listed in both, or the packaged build breaks where the repository does not.
+// FILES is the single source of truth for what ships: the release workflow runs
+// this script instead of keeping its own copy of the list. Anything the extension
+// loads at runtime has to be listed here, or the packaged build breaks where the
+// repository does not.
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
