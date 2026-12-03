@@ -12,21 +12,31 @@ const { install } = require('./helpers/vortex-stub');
 // The parser stub stands in for vortex-parse-ini, which is not installed here, and
 // round-trips through the real file so the module's read/backup/rename sequence is
 // exercised rather than mocked away.
+//
+// `parserDelayMs` makes it deliberately slow, and `inFlight` counts calls that are
+// inside read or write right now: a rewrite that is not serialized overlaps another
+// one, which shows up as inFlight > 1.
 let parseError = null;
 let writeError = null;
-let readDelayMs = 0;
-let inFlightReads = 0;
-let maxInFlightReads = 0;
+let parserDelayMs = 0;
+let inFlight = 0;
+let maxInFlight = 0;
+const reads = [];
+const writes = [];
 const writeTargets = [];
+
+async function enterParser() {
+  inFlight += 1;
+  maxInFlight = Math.max(maxInFlight, inFlight);
+  if (parserDelayMs) await new Promise((resolve) => setTimeout(resolve, parserDelayMs));
+}
 
 const stub = install({
   'vortex-parse-ini': {
     default: class {
       async read(file) {
-        inFlightReads += 1;
-        maxInFlightReads = Math.max(maxInFlightReads, inFlightReads);
+        await enterParser();
         try {
-          if (readDelayMs) await new Promise((resolve) => setTimeout(resolve, readDelayMs));
           if (parseError) throw parseError;
           let raw;
           try {
@@ -34,16 +44,24 @@ const stub = install({
           } catch (err) {
             return { data: {} };
           }
-          return JSON.parse(raw);
+          const ini = parseIni(raw);
+          reads.push(ini);
+          return ini;
         } finally {
-          inFlightReads -= 1;
+          inFlight -= 1;
         }
       }
 
       async write(file, ini) {
-        if (writeError) throw writeError;
-        await nodeFsPromises.writeFile(file, JSON.stringify(ini));
-        writeTargets.push(file);
+        await enterParser();
+        try {
+          if (writeError) throw writeError;
+          await nodeFsPromises.writeFile(file, formatIni(ini));
+          writeTargets.push(file);
+          writes.push(ini);
+        } finally {
+          inFlight -= 1;
+        }
       }
     },
     WinapiFormat: class {},
@@ -69,9 +87,11 @@ test.beforeEach(() => {
   stub.modules['vortex-api'].util.getVortexPath = () => tempRoot;
   parseError = null;
   writeError = null;
-  readDelayMs = 0;
-  inFlightReads = 0;
-  maxInFlightReads = 0;
+  parserDelayMs = 0;
+  inFlight = 0;
+  maxInFlight = 0;
+  reads.length = 0;
+  writes.length = 0;
   writeTargets.length = 0;
 });
 
@@ -83,13 +103,47 @@ function iniPath() {
   return path.join(tempRoot, 'My Games', 'Fallout 76', 'Fallout76Custom.ini');
 }
 
+// The stub has to speak the real format, not JSON: the module creates the INI as
+// plain text, so a JSON-only fake cannot read a file it just created.
+function parseIni(text) {
+  const data = {};
+  let section;
+
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith(';')) continue;
+
+    const header = /^\[(.+)\]$/.exec(trimmed);
+    if (header) {
+      section = header[1];
+      data[section] = data[section] || {};
+      continue;
+    }
+
+    const equals = trimmed.indexOf('=');
+    if (equals === -1 || section === undefined) continue;
+    data[section][trimmed.slice(0, equals)] = trimmed.slice(equals + 1);
+  }
+
+  return { data };
+}
+
+function formatIni(ini) {
+  return Object.keys(ini.data)
+    .map((section) => [
+      `[${section}]`,
+      ...Object.keys(ini.data[section]).map((key) => `${key}=${ini.data[section][key]}`),
+    ].join('\n'))
+    .join('\n') + '\n';
+}
+
 function seedIni(data) {
   nodeFs.mkdirSync(path.dirname(iniPath()), { recursive: true });
-  nodeFs.writeFileSync(iniPath(), JSON.stringify({ data }));
+  nodeFs.writeFileSync(iniPath(), formatIni({ data }));
 }
 
 function readIni() {
-  return JSON.parse(nodeFs.readFileSync(iniPath(), 'utf8'));
+  return parseIni(nodeFs.readFileSync(iniPath(), 'utf8'));
 }
 
 // A mod that ships archives, a mod with no archives at all, and a disabled mod.
@@ -296,15 +350,38 @@ test('a failed write leaves the original INI intact', async () => {
   assert.equal(notifications[0].id, 'fallout76-ini-write-error');
 });
 
-test('concurrent updates are serialized instead of interleaving', async () => {
+test('overlapping updates are serialized, and each reads the previous write', async () => {
   seedDefaultIni();
-  readDelayMs = 50;
+  parserDelayMs = 25;
+
+  // did-deploy, profile-did-change and gamemode-activated all end up here and can
+  // fire in the same tick. The strict pass drops the hand-written entry; the
+  // permissive pass runs second and must not find it again in a stale read.
+  await Promise.all([
+    updateArchiveList(profile, makeApi().api),
+    updateArchiveList(profile, makeApi({ removeDisabled: false }).api),
+  ]);
+
+  assert.equal(maxInFlight, 1, 'one rewrite must not overlap another read or write');
+  assert.equal(writes.length, 2);
+  assert.deepEqual(reads[1], writes[0], 'the second rewrite must read the first rewrite\'s output');
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+});
+
+test('creating the INI shares the queue, so rewrites never see a missing file', async () => {
+  // gamemode-activated creates the file and then rewrites it; a deployment could
+  // arrive between the two.
+  parserDelayMs = 10;
   const { api } = makeApi();
 
-  await Promise.all([updateArchiveList(profile, api), updateArchiveList(profile, api)]);
+  await Promise.all([
+    ensureCustomINI(api),
+    updateArchiveList(profile, api),
+    updateArchiveList(profile, api),
+  ]);
 
-  assert.equal(maxInFlightReads, 1, 'two rewrites must not read the same INI at once');
-  assert.equal(writeTargets.length, 2);
+  assert.equal(maxInFlight, 1);
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
 });
 
 test('getChangedProfile returns the profile that changed and nothing when nothing did', () => {
