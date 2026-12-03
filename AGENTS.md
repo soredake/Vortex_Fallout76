@@ -89,23 +89,25 @@ Keep public behavior in `index.js` and expose focused internals through `_instal
 
 ## Testing
 
-Run tests with Node.js 22+ (Node's built-in test runner):
+Run tests with Node.js 22+ (Node's built-in test runner). From the repository root:
 
 ```powershell
-node --test test/*.test.js
+npm test
 ```
 
-Run an individual suite when iterating:
+`npm test` runs the `test` script from `package.json`, which is the bare form of:
 
 ```powershell
-node --test test/install-paths.test.js
+node --test
 ```
+
+With no path argument the runner discovers the test files itself, so this is the supported way to run the suite and the same command CI runs. Do not pass a directory or a glob (`test/`, `test/*.test.js`): Node's handling of path arguments has changed across versions, and on Windows the shell does not expand the glob, so it reaches Node literally.
 
 The tests stub Vortex-only modules so pure installer behavior can run in plain Node.js. Do not add Vortex runtime dependencies to test setup when a stub or pure function is sufficient.
 
 Before completing changes:
 
-1. Run the complete test suite.
+1. Run the complete test suite with `npm test`.
 2. Run `git diff --check` in the repository.
 3. Review the diff to ensure only intended files changed.
 4. Run the extension through Vortex and verify the specific behavior when Vortex runtime behavior, state shape, or Electron/Windows integration may be involved.
