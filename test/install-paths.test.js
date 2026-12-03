@@ -56,8 +56,10 @@ test('wrapper folder with only an esm: stripped', () => {
   assert.deepEqual(destinations(['MyMod/', 'MyMod/MyMod.esm']), ['MyMod.esm']);
 });
 
-test('wrapper folder with only an ini: stripped', () => {
-  assert.deepEqual(destinations(['MyMod/', 'MyMod/config.ini']), ['config.ini']);
+test('wrapper folder with only an ini is kept: an ini is not a mod root', () => {
+  // Flattening would drop a config-only package's folder and leave a bare .ini in
+  // Data/; only real content files mark a folder as a packaging wrapper.
+  assert.deepEqual(destinations(['MyMod/', 'MyMod/config.ini']), ['MyMod/config.ini']);
 });
 
 test('bare ba2 at archive root: unchanged', () => {
