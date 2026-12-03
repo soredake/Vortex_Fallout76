@@ -114,9 +114,17 @@ function main(context) {
     // object identity nor the deployment, so neither the handler above nor
     // did-deploy fires; rewrite for the newly active profile here. The write is
     // idempotent.
+    //
+    // Vortex emits this with the new active profile id alone, after the state has
+    // moved: `events.emit('profile-did-change', current)`. That id is undefined when
+    // the user deleted the last profile or cancelled a switch, and the event also
+    // fires for other games' profiles, so both cases are filtered out here. The
+    // promise is only returned for tests; the emitter ignores it.
     context.api.events.on('profile-did-change', (profileId) => {
+      if (!profileId) return undefined;
+
       const profile = profileById(context.api, profileId);
-      if (profile) updateArchiveList(profile, context.api);
+      return profile ? updateArchiveList(profile, context.api) : undefined;
     });
 
     // Deployments ("Apply" or automatic) don't change the profile, so the

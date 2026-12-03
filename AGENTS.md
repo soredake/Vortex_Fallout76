@@ -76,6 +76,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Use `async`/`await` for new asynchronous code when it improves readability, but preserve the existing Bluebird/Vortex conventions where they are already in use.
 - Treat Vortex state and mod metadata as potentially incomplete. Uninstalled mods may leave stale profile state; missing records, attributes, and folders must not crash the extension.
 - Use `util.getSafe` or explicit existence checks for nested Vortex state.
+- `profile-did-change` passes only the new active profile id, as `events.emit('profile-did-change', current)`: it can be `undefined` (last profile deleted, cancelled switch), it fires at startup, and it also fires for other games' profiles. Resolve the id and filter by `gameId` before acting on it, the way `index.js` does.
 - Preserve unknown/manual INI entries unless the setting or behavior explicitly requires removing them.
 - Archive order comes from `mod-order.txt`, never from a list in code. Mods that have to load last (HUDModLoader, ChatMod) are named in that file's shipped defaults; the extension only moves them, so users can reorder or drop them without a code change.
 - Preserve file formatting when editing text INIs:
