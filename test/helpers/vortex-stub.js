@@ -5,12 +5,15 @@
 // requiring extension code in plain Node has to be redirected to stand-ins.
 //
 // Every test goes through this helper instead of declaring its own stubs: the
-// stubs are part of the test setup, and a duplicated copy silently drifts (the
-// previous inline stub only worked because it happened to spell WinapiFormat
-// correctly).
+// stubs are part of the test setup, and a duplicated copy silently drifts.
+//
+// `stub.modules` is live, so a test can change behavior between cases (winapi
+// registry results, the Documents path, ...) even after the module under test was
+// required.
 
 const Module = require('node:module');
 const nodeFs = require('node:fs');
+const nodeFsPromises = require('node:fs/promises');
 
 /** Vortex's util.getSafe: walk `keys`, return `fallback` when any step is missing. */
 function getSafe(source, keys, fallback) {
@@ -52,14 +55,20 @@ function createStubModules() {
           ({ type: 'SET_MOD_ATTRIBUTE', gameId, modId, key, value }),
       },
       fs: {
-        // Only what tests exercise: discovery stats the game folder. The INI
-        // creation path (ensureDirAsync/statAsync/writeFileAsync) is verified by
-        // hand, per AGENTS.md, so those are deliberately not stubbed here.
+        // Vortex promisifies bluebird-style: the *Async names are what extension
+        // code calls.
         statSync: nodeFs.statSync,
+        ensureDirAsync: (dir) => nodeFsPromises.mkdir(dir, { recursive: true }),
+        statAsync: (target) => nodeFsPromises.stat(target),
+        writeFileAsync: (target, data) => nodeFsPromises.writeFile(target, data),
+        copyAsync: (source, target) => nodeFsPromises.copyFile(source, target),
+        renameAsync: (source, target) => nodeFsPromises.rename(source, target),
+        removeAsync: (target) => nodeFsPromises.rm(target, { force: true }),
       },
       util: {
         getSafe,
         setSafe,
+        // Tests that touch the INI override this with a temporary directory.
         getVortexPath: () => 'documents',
         walk: async () => {},
         GameStoreHelper: {
@@ -95,10 +104,7 @@ function createStubModules() {
  *   const { migrate200 } = require('../lib/migration');
  *   test.after(() => stub.restore());
  *
- * Overrides replace a whole module, so provide a complete object. `stub.modules`
- * exposes the live stubs, which lets a test change behavior between cases (for
- * example swapping winapi.RegGetValue) even after the module under test was
- * required.
+ * Overrides replace a whole module, so provide a complete object.
  */
 function install(overrides = {}) {
   const modules = { ...createStubModules(), ...overrides };

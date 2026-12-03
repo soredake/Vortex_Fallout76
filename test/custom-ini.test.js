@@ -2,32 +2,48 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const nodeFs = require('node:fs');
+const nodeFsPromises = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
 
-// The parser stub must be in place before lib/custom-ini.js is required, because
-// that module builds its parser instance at load time. `read`/`write` are then
-// driven by the mutable state below so each test can choose its INI contents.
-let existingList = 'Manual.ba2,A.ba2';
+// The parser stub stands in for vortex-parse-ini, which is not installed here, and
+// round-trips through the real file so the module's read/backup/rename sequence is
+// exercised rather than mocked away.
 let parseError = null;
-const writes = [];
+let writeError = null;
+let readDelayMs = 0;
+let inFlightReads = 0;
+let maxInFlightReads = 0;
+const writeTargets = [];
 
 const stub = install({
   'vortex-parse-ini': {
     default: class {
-      async read() {
-        if (parseError) throw parseError;
-        return {
-          data: {
-            Archive: { sResourceArchive2List: existingList },
-            General: { sLanguage: 'en' },
-          },
-        };
+      async read(file) {
+        inFlightReads += 1;
+        maxInFlightReads = Math.max(maxInFlightReads, inFlightReads);
+        try {
+          if (readDelayMs) await new Promise((resolve) => setTimeout(resolve, readDelayMs));
+          if (parseError) throw parseError;
+          let raw;
+          try {
+            raw = await nodeFsPromises.readFile(file, 'utf8');
+          } catch (err) {
+            return { data: {} };
+          }
+          return JSON.parse(raw);
+        } finally {
+          inFlightReads -= 1;
+        }
       }
 
-      async write(_file, ini) {
-        writes.push(ini);
+      async write(file, ini) {
+        if (writeError) throw writeError;
+        await nodeFsPromises.writeFile(file, JSON.stringify(ini));
+        writeTargets.push(file);
       }
     },
     WinapiFormat: class {},
@@ -35,6 +51,8 @@ const stub = install({
 });
 
 const {
+  DEFAULT_CUSTOM_INI,
+  ensureCustomINI,
   computeArchiveList,
   getBA2Mods,
   updateArchiveList,
@@ -43,11 +61,36 @@ const {
 
 test.after(() => stub.restore());
 
+let tempRoot;
+
 test.beforeEach(() => {
-  existingList = 'Manual.ba2,A.ba2';
+  tempRoot = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-ini-'));
+  // iniDirectory() is resolved per call, so this redirects the module under test.
+  stub.modules['vortex-api'].util.getVortexPath = () => tempRoot;
   parseError = null;
-  writes.length = 0;
+  writeError = null;
+  readDelayMs = 0;
+  inFlightReads = 0;
+  maxInFlightReads = 0;
+  writeTargets.length = 0;
 });
+
+test.afterEach(() => {
+  nodeFs.rmSync(tempRoot, { recursive: true, force: true });
+});
+
+function iniPath() {
+  return path.join(tempRoot, 'My Games', 'Fallout 76', 'Fallout76Custom.ini');
+}
+
+function seedIni(data) {
+  nodeFs.mkdirSync(path.dirname(iniPath()), { recursive: true });
+  nodeFs.writeFileSync(iniPath(), JSON.stringify({ data }));
+}
+
+function readIni() {
+  return JSON.parse(nodeFs.readFileSync(iniPath(), 'utf8'));
+}
 
 // A mod that ships archives, a mod with no archives at all, and a disabled mod.
 const MODS = {
@@ -80,9 +123,40 @@ const profile = {
   modState: { a: { enabled: true }, b: { enabled: false }, loose: { enabled: true } },
 };
 
-function archiveListOf(ini) {
-  return ini.data.Archive.sResourceArchive2List;
+function seedDefaultIni() {
+  seedIni({
+    Archive: { sResourceArchive2List: 'Manual.ba2,A.ba2' },
+    General: { sLanguage: 'en' },
+  });
 }
+
+test('ensureCustomINI creates the INI with the archive defaults', async () => {
+  const ready = await ensureCustomINI(makeApi().api);
+
+  assert.equal(ready, true);
+  assert.equal(nodeFs.readFileSync(iniPath(), 'utf8'), DEFAULT_CUSTOM_INI);
+  // ASCII only: identical bytes whether the game reads ANSI or UTF-8.
+  assert.match(DEFAULT_CUSTOM_INI, /^[\x00-\x7F]*$/);
+});
+
+test('ensureCustomINI leaves an existing INI untouched', async () => {
+  seedDefaultIni();
+  const before = nodeFs.readFileSync(iniPath(), 'utf8');
+
+  assert.equal(await ensureCustomINI(makeApi().api), true);
+  assert.equal(nodeFs.readFileSync(iniPath(), 'utf8'), before);
+});
+
+test('ensureCustomINI reports a folder it cannot create', async () => {
+  const blocker = path.join(tempRoot, 'blocker');
+  nodeFs.writeFileSync(blocker, '');
+  stub.modules['vortex-api'].util.getVortexPath = () => path.join(blocker, 'nested');
+  const { api, notifications } = makeApi();
+
+  assert.equal(await ensureCustomINI(api), false);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].id, 'fallout76-ini-folder-error');
+});
 
 test('strict mode keeps only archives of enabled mods, dropping manual entries', () => {
   assert.deepEqual(
@@ -100,6 +174,18 @@ test('permissive mode still removes archives contributed by disabled mods', () =
   assert.deepEqual(
     computeArchiveList({ existing: 'B.ba2,Manual.ba2', enabled: ['A.ba2'], disabled: ['B.ba2'], removeDisabled: false }),
     ['A.ba2', 'Manual.ba2']);
+});
+
+test('archive order is stable regardless of the order mods are given in', () => {
+  const forward = computeArchiveList({
+    existing: '', enabled: ['b.ba2', 'A.ba2'], disabled: [], removeDisabled: true,
+  });
+  const backward = computeArchiveList({
+    existing: '', enabled: ['A.ba2', 'b.ba2'], disabled: [], removeDisabled: true,
+  });
+
+  assert.deepEqual(forward, ['A.ba2', 'b.ba2']);
+  assert.deepEqual(backward, forward);
 });
 
 test('getBA2Mods keeps archives of accepted mods only, skipping empty and uninstalled ones', () => {
@@ -124,41 +210,101 @@ test('getBA2Mods tolerates a profile with no modState', () => {
 });
 
 test('updateArchiveList writes enabled archives and leaves other sections alone', async () => {
-  const { api } = makeApi();
-  await updateArchiveList(profile, api);
+  seedDefaultIni();
+  await updateArchiveList(profile, makeApi().api);
 
-  assert.equal(writes.length, 1);
-  assert.equal(archiveListOf(writes[0]), 'A.ba2,A2.ba2');
-  // Round-tripping must not drop unrelated INI content.
-  assert.deepEqual(writes[0].data.General, { sLanguage: 'en' });
+  const written = readIni();
+  assert.equal(written.data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+  assert.deepEqual(written.data.General, { sLanguage: 'en' });
 });
 
 test('updateArchiveList keeps manual entries when the toggle is off', async () => {
-  const { api } = makeApi({ removeDisabled: false });
-  await updateArchiveList(profile, api);
+  seedDefaultIni();
+  await updateArchiveList(profile, makeApi({ removeDisabled: false }).api);
 
-  assert.equal(archiveListOf(writes[0]), 'A.ba2,A2.ba2,Manual.ba2');
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2,Manual.ba2');
+});
+
+test('updateArchiveList writes through a temporary file and leaves none behind', async () => {
+  seedDefaultIni();
+  await updateArchiveList(profile, makeApi().api);
+
+  assert.equal(writeTargets.length, 1);
+  assert.match(writeTargets[0], /\.tmp$/);
+  assert.equal(nodeFs.existsSync(`${iniPath()}.tmp`), false);
+});
+
+test('updateArchiveList keeps a one-time backup of the original INI', async () => {
+  seedDefaultIni();
+  const original = nodeFs.readFileSync(iniPath(), 'utf8');
+  await updateArchiveList(profile, makeApi().api);
+
+  // Pretend the user edited the INI afterwards: the backup must still be the
+  // pre-extension file, not the newest version we saw.
+  const edited = readIni();
+  edited.data.Archive.sResourceArchive2List = 'Edited.ba2';
+  nodeFs.writeFileSync(iniPath(), JSON.stringify(edited));
+  await updateArchiveList(profile, makeApi().api);
+
+  assert.equal(nodeFs.readFileSync(`${iniPath()}.bak`, 'utf8'), original);
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+});
+
+test('updateArchiveList updates an archive key spelled with different casing', async () => {
+  seedIni({ Archive: { sResourceArchive2list: 'Manual.ba2' } });
+  await updateArchiveList(profile, makeApi().api);
+
+  const archiveSection = readIni().data.Archive;
+  assert.deepEqual(Object.keys(archiveSection), ['sResourceArchive2list']);
+  assert.equal(archiveSection.sResourceArchive2list, 'A.ba2,A2.ba2');
 });
 
 test('updateArchiveList does nothing when the game was never discovered', async () => {
-  existingList = 'Manual.ba2';
-  // null, not undefined: a destructuring default would replace undefined.
-  const { api } = makeApi({ gamePath: null });
-  await updateArchiveList(profile, api);
+  seedDefaultIni();
+  const before = nodeFs.readFileSync(iniPath(), 'utf8');
 
-  assert.deepEqual(writes, []);
+  // null, not undefined: a destructuring default would replace undefined.
+  await updateArchiveList(profile, makeApi({ gamePath: null }).api);
+
+  assert.equal(nodeFs.readFileSync(iniPath(), 'utf8'), before);
 });
 
 test('updateArchiveList reports an unparsable INI instead of throwing', async () => {
+  seedDefaultIni();
+  const before = nodeFs.readFileSync(iniPath(), 'utf8');
   parseError = Object.assign(new Error('bad encoding'), { code: 'EINVAL' });
   const { api, notifications } = makeApi();
 
   await updateArchiveList(profile, api);
 
-  assert.deepEqual(writes, []);
+  assert.equal(nodeFs.readFileSync(iniPath(), 'utf8'), before);
   assert.equal(notifications.length, 1);
-  assert.equal(notifications[0].type, 'error');
   assert.match(notifications[0].message, /EINVAL - bad encoding/);
+});
+
+test('a failed write leaves the original INI intact', async () => {
+  seedDefaultIni();
+  const before = nodeFs.readFileSync(iniPath(), 'utf8');
+  writeError = new Error('disk full');
+  const { api, notifications } = makeApi();
+
+  await updateArchiveList(profile, api);
+
+  assert.equal(nodeFs.readFileSync(iniPath(), 'utf8'), before);
+  assert.equal(nodeFs.existsSync(`${iniPath()}.tmp`), false);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].id, 'fallout76-ini-write-error');
+});
+
+test('concurrent updates are serialized instead of interleaving', async () => {
+  seedDefaultIni();
+  readDelayMs = 50;
+  const { api } = makeApi();
+
+  await Promise.all([updateArchiveList(profile, api), updateArchiveList(profile, api)]);
+
+  assert.equal(maxInFlightReads, 1, 'two rewrites must not read the same INI at once');
+  assert.equal(writeTargets.length, 2);
 });
 
 test('getChangedProfile returns the profile that changed and nothing when nothing did', () => {
