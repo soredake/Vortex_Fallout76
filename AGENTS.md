@@ -90,7 +90,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Keep notifications user-facing and actionable. Use stable notification IDs.
 - Keep `Fallout76Custom.ini` access inside `lib/custom-ini.js`. It serializes read-modify-write cycles (concurrent rewrites would save a list built from a stale read), writes through a `.tmp` file plus rename so a crash cannot leave a half-written INI, and keeps the user's original as `Fallout76Custom.ini.bak`.
 - A mod's own `.ini` files belong to the user once deployed. Vortex replaces an updated mod by removing the old one first (`will-remove-mods`, then the undeployment), so the deployed copy is gone before the installer runs: the files are rescued on `will-remove-mods` and `lib/installer.js` writes them over the extracted versions. Keep that ordering; reading the deployed file inside the installer only works for the variant flow, where nothing was removed.
-- An update and a reinstall take the same install path, so `classifyInstall` compares the replaced mod's `fileId`/`fileMD5` with the download's. Anything it cannot identify counts as an update, because keeping the user's `.ini` is the safe side of a wrong guess. Do not make a reinstall preserve files: reinstalling is how a user gets the mod's own `.ini` back.
+- An update and a reinstall take the same install path, so `classifyInstall` compares the replaced mod's `fileId`/`fileMD5` with the download's. Anything it cannot identify counts as an update, because keeping the user's `.ini` is the safe side of a wrong guess. Do not make a reinstall preserve files silently: reinstalling is how a user gets the mod's own `.ini` back, so the installer asks with its own dialog ("Overwrite .ini's", ticked by default) and only when there is a copy to keep. Vortex's replace/variant dialog is core UI with no extension hook; that is why the question is a second dialog. Unattended installs take the default and never open it.
 - Never let the INI parser create the file it writes. Vortex's Windows format applies only the changed keys through `WritePrivateProfileString`, so it edits the file at the path it is given and keeps that file's encoding and BOM; a path that does not exist yet yields a file containing nothing but the touched keys, in Windows' default encoding. The `.tmp` file is therefore a byte copy of the original before the parser touches it.
 - Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
 - Anything the extension loads at runtime must be listed in `FILES` in `scripts/package.js` (currently `index.js info.json assets LICENSE README.md lib`). That is the only copy of the list: the release workflow runs `npm run package` and uploads its output, so local and released builds cannot diverge.
@@ -157,7 +157,8 @@ the pull request what was not checked.
 | Reinstall and re-enable it | Archives come back, with no duplicates |
 | Update a mod that ships an `.ini` you edited, setting on | The edited `.ini` is still deployed with your content; the rest of the update deploys |
 | Update the same mod, setting off | The `.ini` from the update is deployed |
-| Reinstall the same mod file | Its own `.ini` files are deployed again, edits gone |
+| Reinstall the same mod file, `.ini` edited | A prompt with "Overwrite .ini's" ticked; continuing deploys the mod's own `.ini` files |
+| Reinstall again, checkbox unticked | The edited `.ini` is deployed, and the next reinstall asks again |
 | Launch the game | The executable Vortex picked exists (Steam or Game Pass) |
 
 ## Change checklist

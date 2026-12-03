@@ -67,6 +67,19 @@ earlier version of this extension has its edits kept from its next update on.
 Turning the option off is the way to take the mod's own `.ini` files when an
 update changes them.
 
+Reinstalling a mod that ships `.ini` files asks once, right after Vortex's own
+"replace the existing mod / install as a variant" dialog:
+
+- **Overwrite .ini's** is ticked, so continuing puts the mod's own files back —
+  the way a reinstall is expected to work.
+- Untick it to keep the `.ini` files you edited for that install only; nothing is
+  remembered, so the next reinstall asks again.
+
+The checkbox is a separate dialog because Vortex's replace/variant dialog is part
+of Vortex itself and has no room for extension options. Installs Vortex runs
+without asking anything (a collection, a queued install) overwrite, which is what
+the ticked default would have done.
+
 ## Archive load order (`mod-order.txt`)
 
 Fallout 76 gives priority to the **last** archive in `sResourceArchive2List`: when two

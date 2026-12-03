@@ -70,8 +70,20 @@ function makeState({ mods = {}, downloads = {}, keepIniOnUpdate = true } = {}) {
   };
 }
 
-function makeApi(state) {
-  return { store: { getState: () => state } };
+// `dialogAnswers` stands in for the user pressing Continue with these checkbox
+// values; every call is recorded in `dialogs`.
+function makeApi(state, { dialogAnswer } = {}) {
+  const dialogs = [];
+  const api = { store: { getState: () => state }, dialogs };
+
+  if (dialogAnswer !== undefined) {
+    api.showDialog = async (type, title, content, actions) => {
+      dialogs.push({ type, title, content, actions });
+      return { action: 'Continue', input: dialogAnswer };
+    };
+  }
+
+  return api;
 }
 
 // Old mod installed from file id 10, new download is file id 11.
@@ -83,12 +95,21 @@ function updateState({ keepIniOnUpdate = true } = {}) {
   });
 }
 
-const UPDATE_DETAILS = { archiveId: 'archive-2', previousAttributes: { fileId: 10 } };
+const UPDATE_DETAILS = {
+  archiveId: 'archive-2',
+  previousAttributes: { fileId: 10, name: 'My Mod', iniFiles: ['config.ini'] },
+};
 
-function runInstall(state, details, files = ['config.ini']) {
+// The same download installed again.
+const REINSTALL_DETAILS = {
+  archiveId: 'archive-2',
+  previousAttributes: { fileId: 11, name: 'My Mod', iniFiles: ['config.ini'] },
+};
+
+function runInstall(state, details, { files = ['config.ini'], api, unattended } = {}) {
   return installAndRegisterArchives(files, extractPath, 'fallout76',
-    undefined, undefined, undefined, 'C:/downloads/Mod-1-11-1700000000.7z', details,
-    makeApi(state));
+    undefined, undefined, unattended, 'C:/downloads/Mod-1-11-1700000000.7z', details,
+    api || makeApi(state));
 }
 
 test('an install with no replaced mod is fresh', () => {
@@ -121,16 +142,70 @@ test('updating a mod keeps the .ini already in the game folder', async () => {
   assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
 });
 
-test('reinstalling the same file puts the archive .ini back', async () => {
+test('an update asks nothing', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  const api = makeApi(updateState(), { dialogAnswer: { overwriteIniFiles: true } });
+
+  await runInstall(updateState(), UPDATE_DETAILS, { api });
+
+  assert.equal(api.dialogs.length, 0);
+});
+
+test('reinstalling asks, and the default answer puts the archive .ini back', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  const api = makeApi(updateState(), { dialogAnswer: { overwriteIniFiles: true } });
+
+  await runInstall(updateState(), REINSTALL_DETAILS, { api });
+
+  assert.equal(api.dialogs.length, 1);
+  const dialog = api.dialogs[0];
+  assert.equal(dialog.type, 'question');
+  assert.equal(dialog.content.checkboxes.length, 1);
+  assert.equal(dialog.content.checkboxes[0].text, "Overwrite .ini's");
+  assert.equal(dialog.content.checkboxes[0].value, true, 'overwrite is the default');
+  assert.match(dialog.content.text, /My Mod/, 'the dialog names the mod');
+  assert.equal(extracted('config.ini'), 'from=archive\r\n');
+});
+
+test('unticking "Overwrite .ini\'s" keeps the edited .ini on a reinstall', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  const api = makeApi(updateState(), { dialogAnswer: { overwriteIniFiles: false } });
+
+  await runInstall(updateState(), REINSTALL_DETAILS, { api });
+
+  assert.equal(api.dialogs.length, 1);
+  assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
+});
+
+test('a reinstall with nothing to keep does not ask', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  const api = makeApi(updateState(), { dialogAnswer: { overwriteIniFiles: false } });
+
+  await runInstall(updateState(), REINSTALL_DETAILS, { api });
+
+  assert.equal(api.dialogs.length, 0);
+  assert.equal(extracted('config.ini'), 'from=archive\r\n');
+});
+
+test('an unattended reinstall overwrites without asking', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  const api = makeApi(updateState(), { dialogAnswer: { overwriteIniFiles: false } });
+
+  await runInstall(updateState(), REINSTALL_DETAILS, { api, unattended: true });
+
+  assert.equal(api.dialogs.length, 0);
+  assert.equal(extracted('config.ini'), 'from=archive\r\n');
+});
+
+test('a Vortex without showDialog still reinstalls', async () => {
   seedExtract({ 'config.ini': 'from=archive\r\n' });
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
-  // The same download installed again: Vortex replaces the mod, and the user asked
-  // for the mod's own files back.
-  await runInstall(updateState(), {
-    archiveId: 'archive-2',
-    previousAttributes: { fileId: 11, iniFiles: ['config.ini'] },
-  });
+  await runInstall(updateState(), REINSTALL_DETAILS);
 
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
 });
@@ -168,7 +243,7 @@ test('the installer records the mod .ini files for a later update', async () => 
   seedExtract({ 'Mod.ba2': '', 'config.ini': 'a=1\r\n', 'Data/sub/other.ini': 'b=2\r\n' });
 
   const result = await runInstall(makeState(), undefined,
-    ['Mod.ba2', 'config.ini', 'Data/sub/other.ini']);
+    { files: ['Mod.ba2', 'config.ini', 'Data/sub/other.ini'] });
 
   const attribute = result.instructions
     .find((instruction) => instruction.type === 'attribute' && instruction.key === 'iniFiles');
@@ -179,7 +254,7 @@ test('non-.ini files are never touched', async () => {
   seedExtract({ 'readme.txt': 'from=archive\r\n' });
   seedDeployed('readme.txt', 'edited=by-user\r\n');
 
-  await runInstall(updateState(), UPDATE_DETAILS, ['readme.txt']);
+  await runInstall(updateState(), UPDATE_DETAILS, { files: ['readme.txt'] });
 
   assert.equal(extracted('readme.txt'), 'from=archive\r\n');
 });
@@ -202,6 +277,22 @@ test('the replace flow restores the .ini rescued before the old mod was removed'
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
+test('unticking the checkbox also restores the .ini rescued before removal', async () => {
+  const state = updateState();
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+  removeDeployed('config.ini');
+
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  await runInstall(state, REINSTALL_DETAILS,
+    { api: makeApi(state, { dialogAnswer: { overwriteIniFiles: false } }) });
+
+  assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
+  assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
+});
+
 test('a reinstall discards the rescued copy instead of restoring it', async () => {
   const state = updateState();
   seedDeployed('config.ini', 'edited=by-user\r\n');
@@ -211,10 +302,8 @@ test('a reinstall discards the rescued copy instead of restoring it', async () =
   removeDeployed('config.ini');
 
   seedExtract({ 'config.ini': 'from=archive\r\n' });
-  await runInstall(state, {
-    archiveId: 'archive-2',
-    previousAttributes: { fileId: 11, iniFiles: ['config.ini'] },
-  });
+  await runInstall(state, REINSTALL_DETAILS,
+    { api: makeApi(state, { dialogAnswer: { overwriteIniFiles: true } }) });
 
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
