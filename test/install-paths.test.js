@@ -2,40 +2,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const Module = require('node:module');
 const path = require('node:path');
 
-// index.js pulls in the Vortex runtime (vortex-api, react, winapi-bindings, ...)
-// which only exists inside Vortex. Stub every external module so the file can be
-// required in plain Node; the install-path logic under test is pure.
-const stubs = {
-  'vortex-api': {
-    actions: {},
-    fs: {},
-    util: { getVortexPath: () => 'documents' },
-    selectors: {},
-    log: { warn: () => {}, error: () => {} },
-    Toggle: () => null,
-  },
-  'react': {},
-  'react-redux': { connect: () => () => null },
-  'bluebird': {},
-  'winapi-bindings': {},
-  'semver': {},
-  'vortex-parse-ini': { default: class {}, WinapiFormat: class {} },
-};
+const { install } = require('./helpers/vortex-stub');
 
-const originalLoad = Module._load;
-Module._load = function (request, parent, isMain) {
-  return Object.prototype.hasOwnProperty.call(stubs, request)
-    ? stubs[request]
-    : originalLoad.call(this, request, parent, isMain);
-};
-
-const { _installPaths } = require(path.join(__dirname, '..', 'index.js'));
-Module._load = originalLoad;
-
-const { sanitizeDestination, detectWrapperFolder, stripWrapperFolder } = _installPaths;
+// The install pipeline is pure; lib/installer.js only needs the game constants,
+// which resolve the Documents INI path through the stubbed vortex-api.
+const stub = install();
+const { sanitizeDestination, detectWrapperFolder, stripWrapperFolder } =
+  require(path.join(__dirname, '..', 'lib', 'installer.js'));
+test.after(() => stub.restore());
 
 // Replays the installer's destination pipeline for a whole archive listing:
 // detect a wrapper folder once, then strip it + sanitize each file.

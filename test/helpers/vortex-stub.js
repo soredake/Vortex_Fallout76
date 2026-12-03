@@ -1,0 +1,126 @@
+'use strict';
+
+// Vortex-only modules (vortex-api, react, winapi-bindings, ...) exist only inside
+// Vortex's Electron runtime, and this repository has no node_modules at all, so
+// requiring extension code in plain Node has to be redirected to stand-ins.
+//
+// Every test goes through this helper instead of declaring its own stubs: the
+// stubs are part of the test setup, and a duplicated copy silently drifts (the
+// previous inline stub only worked because it happened to spell WinapiFormat
+// correctly).
+
+const Module = require('node:module');
+const nodeFs = require('node:fs');
+const nodeFsPromises = require('node:fs/promises');
+
+/** Vortex's util.getSafe: walk `keys`, return `fallback` when any step is missing. */
+function getSafe(source, keys, fallback) {
+  let cursor = source;
+  for (const key of keys) {
+    if (cursor === undefined || cursor === null
+      || !Object.prototype.hasOwnProperty.call(cursor, key)) {
+      return fallback;
+    }
+    cursor = cursor[key];
+  }
+  return cursor === undefined ? fallback : cursor;
+}
+
+/** Vortex's util.setSafe: copy the object along `keys` and set the leaf. */
+function setSafe(state, keys, value) {
+  if (keys.length === 0) return value;
+  const [head, ...rest] = keys;
+  const base = (state && typeof state === 'object') ? state : {};
+  return { ...base, [head]: setSafe(base[head], rest, value) };
+}
+
+// Just enough of semver for the migration version gate.
+function compareVersions(a, b) {
+  const left = String(a).split('.').map((part) => parseInt(part, 10) || 0);
+  const right = String(b).split('.').map((part) => parseInt(part, 10) || 0);
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function createStubModules() {
+  return {
+    'vortex-api': {
+      actions: {
+        setModAttribute: (gameId, modId, key, value) =>
+          ({ type: 'SET_MOD_ATTRIBUTE', gameId, modId, key, value }),
+      },
+      fs: {
+        statSync: nodeFs.statSync,
+        // Vortex promisifies bluebird-style: the *Async names are what extension
+        // code calls.
+        ensureDirAsync: (dir) => nodeFsPromises.mkdir(dir, { recursive: true }),
+        statAsync: (target) => nodeFsPromises.stat(target),
+        readFileAsync: (target, encoding) => nodeFsPromises.readFile(target, encoding),
+        writeFileAsync: (target, data) => nodeFsPromises.writeFile(target, data),
+      },
+      util: {
+        getSafe,
+        setSafe,
+        getVortexPath: () => 'documents',
+        walk: async () => {},
+        GameStoreHelper: {
+          findByAppId: async () => { throw new Error('game not found in a store'); },
+        },
+      },
+      selectors: {
+        activeProfileId: () => undefined,
+        activeGameId: () => undefined,
+        activatorForGame: () => undefined,
+        installPath: () => '',
+      },
+      log: () => {},
+      Toggle: () => null,
+    },
+    'react': { createElement: () => null },
+    'react-redux': { connect: () => () => null },
+    'bluebird': Promise,
+    'winapi-bindings': { RegGetValue: () => undefined },
+    'semver': { gte: (a, b) => compareVersions(a, b) >= 0 },
+    'vortex-parse-ini': {
+      default: class {
+        async read() { return { data: {} }; }
+        async write() {}
+      },
+      WinapiFormat: class {},
+    },
+  };
+}
+
+/**
+ * Installs the stubs for the current file and returns a handle:
+ *
+ *   const stub = install({ 'semver': { gte: () => false } });
+ *   const { migrate200 } = require('../lib/migration');
+ *   test.after(() => stub.restore());
+ *
+ * Overrides replace a whole module, so provide a complete object. `stub.modules`
+ * exposes the live stubs, which lets a test change behavior between cases (for
+ * example swapping winapi.RegGetValue) even after the module under test was
+ * required.
+ */
+function install(overrides = {}) {
+  const modules = { ...createStubModules(), ...overrides };
+  const originalLoad = Module._load;
+
+  Module._load = function (request, parent, isMain) {
+    if (Object.prototype.hasOwnProperty.call(modules, request)) return modules[request];
+    return originalLoad.call(this, request, parent, isMain);
+  };
+
+  return {
+    modules,
+    restore() {
+      Module._load = originalLoad;
+    },
+  };
+}
+
+module.exports = { install, createStubModules, getSafe, setSafe, compareVersions };
