@@ -61,6 +61,7 @@ Use Vortex APIs through the imports already established in `index.js`. If an API
 - `CHANGELOG.md`: curated, user-facing release notes; the release workflow publishes the section for the released version.
 - `README.md`: user-facing features, settings and troubleshooting.
 - `test/`: Node test-runner suites, one file per module, plus `test/helpers/vortex-stub.js`.
+- `scripts/package.js`: builds `dist/Vortex_Fallout76-<version>.zip` for local testing in Vortex (`npm run package`).
 - `assets/`: game and tool images.
 
 Keep `index.js` to wiring only. Behavior belongs in a `lib/` module so tests can
@@ -85,7 +86,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Avoid direct mutation of shared Vortex state unless dispatching or documented state mutation patterns require it.
 - Keep notifications user-facing and actionable. Use stable notification IDs.
 - Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
-- Anything the extension loads at runtime must be listed in the `zip` step of `.github/workflows/release.yml` (currently `index.js info.json assets LICENSE README.md lib`). A new top-level folder ships only after it is added there.
+- Anything the extension loads at runtime must be listed in **both** `FILES` in `scripts/package.js` and the `zip` step of `.github/workflows/release.yml` (currently `index.js info.json assets LICENSE README.md lib`). A new top-level folder ships only after it is added to both, or a local build and a released build differ.
 
 ## Fallout 76 specifics
 
@@ -152,5 +153,6 @@ the pull request what was not checked.
 ## Commits and generated files
 
 - Do not commit secrets, Vortex state, game installations, or temporary test files.
+- Do not commit `dist/` (local packages from `npm run package`) or `node_modules/`; both are git-ignored.
 - Keep comments accurate and concise; remove comments that duplicate obvious code.
 - If a change alters a behavior documented in tests, update the relevant test rather than weakening assertions.
