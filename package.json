@@ -1,6 +1,9 @@
 {
   "private": true,
   "description": "Vortex game extension for Fallout 76",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "package": "node scripts/package.js",
     "test": "node --test"
