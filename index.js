@@ -21,12 +21,15 @@ const PROFILE_CHANGE_DEBOUNCE_MS = 500;
 // Module scope: only one profile is active, so a single pending timer is enough.
 let debounceTimer = setTimeout(() => {}, 0);
 
+function profileById(api, profileId) {
+  const profile = util.getSafe(api.store.getState(),
+    ['persistent', 'profiles', profileId], undefined);
+  return profile && profile.gameId === GAME_ID ? profile : undefined;
+}
+
 /** Returns the active profile for Fallout 76, or undefined for another game. */
 function getActiveProfile(api) {
-  const state = api.store.getState();
-  const profileId = selectors.activeProfileId(state);
-  const profile = util.getSafe(state, ['persistent', 'profiles', profileId], undefined);
-  return profile && profile.gameId === GAME_ID ? profile : undefined;
+  return profileById(api, selectors.activeProfileId(api.store.getState()));
 }
 
 async function refreshArchiveList(api) {
@@ -107,15 +110,21 @@ function main(context) {
         PROFILE_CHANGE_DEBOUNCE_MS);
     });
 
+    // Switching to a profile that is already deployed changes neither the profile
+    // object identity nor the deployment, so neither the handler above nor
+    // did-deploy fires; rewrite for the newly active profile here. The write is
+    // idempotent.
+    context.api.events.on('profile-did-change', (profileId) => {
+      const profile = profileById(context.api, profileId);
+      if (profile) updateArchiveList(profile, context.api);
+    });
+
     // Deployments ("Apply" or automatic) don't change the profile, so the
     // onStateChange handler above never fires for them. Vortex emits "did-deploy"
     // once deployment has finished, which is the cue to refresh the archive list.
     context.api.onAsync('did-deploy', async (profileId) => {
-      const state = context.api.store.getState();
-      const profile = util.getSafe(state, ['persistent', 'profiles', profileId], undefined);
-      if (profile && profile.gameId === GAME_ID) {
-        await updateArchiveList(profile, context.api);
-      }
+      const profile = profileById(context.api, profileId);
+      if (profile) await updateArchiveList(profile, context.api);
     });
   });
 
