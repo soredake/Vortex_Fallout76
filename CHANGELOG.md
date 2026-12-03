@@ -22,6 +22,9 @@ dump of commit subjects.
   rewrites are queued instead of interleaving.
 - An `sResourceArchive2List` key spelled with different capitalization is updated
   in place. It used to gain a duplicate key, leaving the game reading the old list.
+- Rewriting `Fallout76Custom.ini` no longer discards the other sections and comments
+  in the file, and no longer re-encodes it: the update edits a copy of the original,
+  so its BOM and encoding survive.
 
 ### Changed
 

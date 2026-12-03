@@ -24,6 +24,9 @@ let maxInFlight = 0;
 const reads = [];
 const writes = [];
 const writeTargets = [];
+// What each parsed file looked like when it was read, so write can send deltas the
+// way IniFile.changes() does instead of re-sending everything.
+const baselines = new WeakMap();
 
 async function enterParser() {
   inFlight += 1;
@@ -38,13 +41,15 @@ const stub = install({
         await enterParser();
         try {
           if (parseError) throw parseError;
-          let raw;
+          let current;
           try {
-            raw = await nodeFsPromises.readFile(file, 'utf8');
+            current = await nodeFsPromises.readFile(file);
           } catch (err) {
             return { data: {} };
           }
-          const ini = parseIni(raw);
+          // Byte-oriented like the native code page: latin1 round-trips every byte.
+          const ini = parseIni(stripBom(current).toString('latin1'));
+          baselines.set(ini, JSON.parse(JSON.stringify(ini.data)));
           reads.push(ini);
           return ini;
         } finally {
@@ -56,7 +61,28 @@ const stub = install({
         await enterParser();
         try {
           if (writeError) throw writeError;
-          await nodeFsPromises.writeFile(file, formatIni(ini));
+
+          // Models WinapiFormat, which writes through WritePrivateProfileString: it
+          // applies only the given keys to the file at this path and keeps that
+          // file's encoding and BOM. A file it has to create gets the system
+          // encoding instead, and holds only those keys.
+          let current = null;
+          try {
+            current = await nodeFsPromises.readFile(file);
+          } catch (err) {
+            current = null;
+          }
+
+          // WritePrivateProfileString only gets the changed keys, so a file the stub
+          // has to create holds nothing else.
+          const before = baselines.get(ini);
+          const body = setKeys(
+            current === null ? '' : stripBom(current).toString('latin1'),
+            before === undefined ? ini.data : changesSince(before, ini.data));
+          await nodeFsPromises.writeFile(file, Buffer.concat([
+            current === null ? Buffer.alloc(0) : bomOf(current),
+            Buffer.from(body, 'latin1'),
+          ]));
           writeTargets.push(file);
           writes.push(ini);
         } finally {
@@ -126,6 +152,68 @@ function parseIni(text) {
   }
 
   return { data };
+}
+
+const UTF8_BOM = Buffer.from([0xEF, 0xBB, 0xBF]);
+
+function bomOf(buffer) {
+  return buffer.subarray(0, 3).equals(UTF8_BOM) ? UTF8_BOM : Buffer.alloc(0);
+}
+
+function stripBom(buffer) {
+  return bomOf(buffer).length > 0 ? buffer.subarray(3) : buffer;
+}
+
+function changesSince(before, after) {
+  const changed = {};
+
+  for (const sectionName of Object.keys(after)) {
+    for (const key of Object.keys(after[sectionName])) {
+      const previous = before[sectionName] === undefined ? undefined : before[sectionName][key];
+      if (previous !== after[sectionName][key]) {
+        changed[sectionName] = changed[sectionName] || {};
+        changed[sectionName][key] = after[sectionName][key];
+      }
+    }
+  }
+
+  return changed;
+}
+
+// What WritePrivateProfileString does to a file: set these keys, leave every other
+// line (comments, unrelated sections) where it is.
+function setKeys(text, data) {
+  const lines = text.split(/\r?\n/);
+  const lower = (line) => line.trim().toLowerCase();
+
+  for (const sectionName of Object.keys(data)) {
+    const values = data[sectionName];
+    const header = `[${sectionName.toLowerCase()}]`;
+    let at = lines.findIndex((line) => lower(line) === header);
+
+    if (at === -1) {
+      lines.push(`[${sectionName}]`);
+      at = lines.length - 1;
+    }
+
+    let stop = lines.findIndex((line, index) => index > at && lower(line).startsWith('['));
+    if (stop === -1) stop = lines.length;
+
+    for (const key of Object.keys(values)) {
+      const prefix = `${key.toLowerCase()}=`;
+      const existing = lines.findIndex((line, index) =>
+        index > at && index < stop && lower(line).startsWith(prefix));
+
+      if (existing === -1) {
+        lines.splice(stop, 0, `${key}=${values[key]}`);
+        stop += 1;
+      } else {
+        lines[existing] = `${key}=${values[key]}`;
+      }
+    }
+  }
+
+  return lines.join('\r\n');
 }
 
 function formatIni(ini) {
@@ -288,6 +376,46 @@ test('updateArchiveList writes through a temporary file and leaves none behind',
   assert.equal(nodeFs.existsSync(`${iniPath()}.tmp`), false);
 });
 
+test('an update keeps the original BOM and byte encoding', async () => {
+  // A hand-edited INI: UTF-8 BOM plus a Latin-1 "é" (0xE9), the byte a Windows code
+  // page editor writes. Both must survive, or the game reads a different file than
+  // the one the user saved.
+  const text = '[Archive]\r\nsResourceArchive2List=Manual.ba2\r\nNote=caf\u00e9\r\n';
+  nodeFs.mkdirSync(path.dirname(iniPath()), { recursive: true });
+  nodeFs.writeFileSync(iniPath(), Buffer.concat([
+    Buffer.from([0xEF, 0xBB, 0xBF]),
+    Buffer.from(text, 'latin1'),
+  ]));
+
+  await updateArchiveList(profile, makeApi().api);
+
+  const written = nodeFs.readFileSync(iniPath());
+  assert.deepEqual([...written.subarray(0, 3)], [0xEF, 0xBB, 0xBF], 'the BOM must survive');
+  assert.equal(written.includes(0xE9), true, 'the 0xE9 byte must not be re-encoded');
+  assert.match(written.toString('latin1'), /sResourceArchive2List=A\.ba2,A2\.ba2\r\n/);
+});
+
+test('an update keeps keys the parser did not change', async () => {
+  // The parser only applies the keys it was told about, so anything else has to come
+  // from the file the write started with. Writing a fresh temp file would drop it.
+  nodeFs.mkdirSync(path.dirname(iniPath()), { recursive: true });
+  nodeFs.writeFileSync(iniPath(), [
+    '; hand-written header',
+    '[Archive]',
+    'sResourceArchive2List=Manual.ba2',
+    '',
+    '[General]',
+    'sLanguage=de',
+    '',
+  ].join('\r\n'));
+
+  await updateArchiveList(profile, makeApi().api);
+
+  const text = nodeFs.readFileSync(iniPath(), 'utf8');
+  assert.match(text, /sLanguage=de/);
+  assert.match(text, /sResourceArchive2List=A\.ba2,A2\.ba2/);
+});
+
 test('updateArchiveList keeps a one-time backup of the original INI', async () => {
   seedDefaultIni();
   const original = nodeFs.readFileSync(iniPath(), 'utf8');
@@ -311,6 +439,15 @@ test('updateArchiveList updates an archive key spelled with different casing', a
   const archiveSection = readIni().data.Archive;
   assert.deepEqual(Object.keys(archiveSection), ['sResourceArchive2list']);
   assert.equal(archiveSection.sResourceArchive2list, 'A.ba2,A2.ba2');
+});
+
+test('updateArchiveList creates the INI when a rewrite arrives first', async () => {
+  // A deployment can fire before gamemode-activated created the file, and the rewrite
+  // edits an existing file rather than creating one.
+  await updateArchiveList(profile, makeApi().api);
+
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+  assert.equal(readIni().data.Archive.bInvalidateOlderFiles, '1');
 });
 
 test('updateArchiveList does nothing when the game was never discovered', async () => {

@@ -85,6 +85,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Avoid direct mutation of shared Vortex state unless dispatching or documented state mutation patterns require it.
 - Keep notifications user-facing and actionable. Use stable notification IDs.
 - Keep `Fallout76Custom.ini` access inside `lib/custom-ini.js`. It serializes read-modify-write cycles (concurrent rewrites would save a list built from a stale read), writes through a `.tmp` file plus rename so a crash cannot leave a half-written INI, and keeps the user's original as `Fallout76Custom.ini.bak`.
+- Never let the INI parser create the file it writes. Vortex's Windows format applies only the changed keys through `WritePrivateProfileString`, so it edits the file at the path it is given and keeps that file's encoding and BOM; a path that does not exist yet yields a file containing nothing but the touched keys, in Windows' default encoding. The `.tmp` file is therefore a byte copy of the original before the parser touches it.
 - Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
 - Anything the extension loads at runtime must be listed in `FILES` in `scripts/package.js` (currently `index.js info.json assets LICENSE README.md lib`). That is the only copy of the list: the release workflow runs `npm run package` and uploads its output, so local and released builds cannot diverge.
 
