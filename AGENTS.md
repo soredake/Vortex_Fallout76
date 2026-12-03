@@ -19,6 +19,7 @@ The extension is primarily CommonJS JavaScript and runs inside Vortex's Electron
 
 - [ba2-toolkit](https://github.com/soredake/ba2-toolkit) — used for parsing Bethesda `.ba2` archives.
 - [Vortex repository](https://github.com/Nexus-Mods/Vortex)
+- [Vortex API package source](https://github.com/Nexus-Mods/Vortex/tree/master/packages/vortex-api) - API implementation and TypeScript definitions.
 - [Vortex wiki](https://github.com/Nexus-Mods/Vortex/wiki)
 - [How to test a game extension](https://github.com/Nexus-Mods/Vortex/wiki/How-to-test-a-game-extension)
 - [Creating a game extension](https://github.com/Nexus-Mods/Vortex/wiki/MODDINGWIKI-Developers-General-Creating-a-game-extension)
