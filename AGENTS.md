@@ -8,7 +8,8 @@ The extension is primarily CommonJS JavaScript and runs inside Vortex's Electron
 
 ## Runtime environment
 
-- Use Node.js APIs and CommonJS (`require(...)` / `module.exports`) in this repository.
+- The Vortex extension runtime supports CommonJS modules only. Use Node.js APIs and CommonJS (`require(...)` / `module.exports`) in this repository.
+- ESM-only source or dependencies must be bundled/transformed to CommonJS before use; use a bundler such as [esbuild](https://esbuild.github.io/) when needed.
 - Vortex extension code may use Node.js APIs, Electron APIs exposed by Vortex, and Vortex's extension APIs. CommonJS modules are the established style.
 - Do not assume browser-only JavaScript is sufficient for file-system or process operations.
 - Prefer APIs that work across Vortex-supported Windows environments. Fallout 76 paths and INI files are Windows-oriented; use `path.join`, `path.extname`, and `path.basename` rather than hard-coding `/` or `\\` separators.
