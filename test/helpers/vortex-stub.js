@@ -61,6 +61,7 @@ function createStubModules() {
         ensureDirAsync: (dir) => nodeFsPromises.mkdir(dir, { recursive: true }),
         statAsync: (target) => nodeFsPromises.stat(target),
         writeFileAsync: (target, data) => nodeFsPromises.writeFile(target, data),
+        readFileAsync: (target, encoding) => nodeFsPromises.readFile(target, encoding),
         copyAsync: (source, target) => nodeFsPromises.copyFile(source, target),
         renameAsync: (source, target) => nodeFsPromises.rename(source, target),
         removeAsync: (target) => nodeFsPromises.rm(target, { force: true }),

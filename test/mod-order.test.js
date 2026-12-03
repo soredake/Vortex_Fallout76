@@ -1,0 +1,71 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('node:path');
+
+const { install } = require('./helpers/vortex-stub');
+
+const stub = install();
+const {
+  DEFAULT_MOD_ORDER,
+  parseModOrder,
+  applyArchiveOrder,
+} = require(path.join(__dirname, '..', 'lib', 'mod-order.js'));
+
+test.after(() => stub.restore());
+
+test('parseModOrder keeps the order and ignores blanks and comments', () => {
+  const text = [
+    '# header',
+    'HUDModLoader.ba2',
+    '',
+    '; semicolon comment',
+    '  ChatMod.ba2  ',
+    '',
+  ].join('\r\n');
+
+  assert.deepEqual(parseModOrder(text), ['HUDModLoader.ba2', 'ChatMod.ba2']);
+});
+
+test('parseModOrder tolerates empty or missing content', () => {
+  assert.deepEqual(parseModOrder(''), []);
+  assert.deepEqual(parseModOrder(undefined), []);
+});
+
+test('the shipped order file ends with ChatMod after HUDModLoader', () => {
+  // Text Chat asks for ChatMod.ba2 to be last, HUDModLoader to be last otherwise
+  // (nexusmods.com/fallout76/mods/3144), so this order is the point of the file.
+  assert.deepEqual(parseModOrder(DEFAULT_MOD_ORDER), ['HUDModLoader.ba2', 'ChatMod.ba2']);
+});
+
+test('applyArchiveOrder moves the listed archives to the end, in file order', () => {
+  assert.deepEqual(
+    applyArchiveOrder(['A.ba2', 'ChatMod.ba2', 'HUDModLoader.ba2'], ['HUDModLoader.ba2', 'ChatMod.ba2']),
+    ['A.ba2', 'HUDModLoader.ba2', 'ChatMod.ba2']);
+});
+
+test('applyArchiveOrder matches names regardless of case and keeps the list spelling', () => {
+  assert.deepEqual(
+    applyArchiveOrder(['a.ba2', 'hudmodloader.BA2'], ['HUDModLoader.ba2']),
+    ['a.ba2', 'hudmodloader.BA2']);
+});
+
+test('applyArchiveOrder ignores archives no mod provides', () => {
+  // The order file names HUDModLoader whether or not it is installed.
+  assert.deepEqual(applyArchiveOrder(['A.ba2'], ['HUDModLoader.ba2']), ['A.ba2']);
+});
+
+test('applyArchiveOrder does not duplicate an archive listed twice', () => {
+  assert.deepEqual(
+    applyArchiveOrder(['A.ba2', 'ChatMod.ba2'], ['ChatMod.ba2', 'chatmod.ba2']),
+    ['A.ba2', 'ChatMod.ba2']);
+});
+
+test('applyArchiveOrder is a no-op without a priority list', () => {
+  const archives = ['B.ba2', 'A.ba2'];
+  assert.deepEqual(applyArchiveOrder(archives, []), archives);
+  assert.deepEqual(applyArchiveOrder(archives, undefined), archives);
+  // and it does not mutate its input
+  assert.deepEqual(archives, ['B.ba2', 'A.ba2']);
+});

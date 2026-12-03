@@ -129,6 +129,10 @@ function iniPath() {
   return path.join(tempRoot, 'My Games', 'Fallout 76', 'Fallout76Custom.ini');
 }
 
+function orderPath() {
+  return path.join(tempRoot, 'My Games', 'Fallout 76', 'mod-order.txt');
+}
+
 // The stub has to speak the real format, not JSON: the module creates the INI as
 // plain text, so a JSON-only fake cannot read a file it just created.
 function parseIni(text) {
@@ -234,11 +238,19 @@ function readIni() {
   return parseIni(nodeFs.readFileSync(iniPath(), 'utf8'));
 }
 
-// A mod that ships archives, a mod with no archives at all, and a disabled mod.
+// A mod that ships archives, a mod with no archives at all, a disabled mod, and the
+// two mods whose archives mod-order.txt exists for.
 const MODS = {
   a: { id: 'a', attributes: { ba2archives: ['A.ba2', 'A2.ba2'] } },
   b: { id: 'b', attributes: { ba2archives: ['B.ba2'] } },
   loose: { id: 'loose', attributes: { fileList: ['readme.txt'] } },
+  hud: { id: 'hud', attributes: { ba2archives: ['HUDModLoader.ba2'] } },
+  chat: { id: 'chat', attributes: { ba2archives: ['ChatMod.ba2'] } },
+};
+
+const hudProfile = {
+  gameId: 'fallout76',
+  modState: { a: { enabled: true }, hud: { enabled: true }, chat: { enabled: true } },
 };
 
 function makeApi({ removeDisabled = true, gamePath = 'C:/Games/Fallout76' } = {}) {
@@ -316,6 +328,47 @@ test('permissive mode still removes archives contributed by disabled mods', () =
   assert.deepEqual(
     computeArchiveList({ existing: 'B.ba2,Manual.ba2', enabled: ['A.ba2'], disabled: ['B.ba2'], removeDisabled: false }),
     ['A.ba2', 'Manual.ba2']);
+});
+
+test('mod-order.txt puts HUDModLoader before ChatMod at the end of the list', async () => {
+  seedDefaultIni();
+  await updateArchiveList(hudProfile, makeApi().api);
+
+  // Sorted, they would be A.ba2, A2.ba2, ChatMod.ba2, HUDModLoader.ba2; the order
+  // file moves both to the end and ChatMod to the very last slot.
+  assert.equal(readIni().data.Archive.sResourceArchive2List,
+    'A.ba2,A2.ba2,HUDModLoader.ba2,ChatMod.ba2');
+});
+
+test('the default mod-order.txt is created next to the INI', async () => {
+  await ensureCustomINI(makeApi().api);
+
+  const text = nodeFs.readFileSync(orderPath(), 'utf8');
+  assert.match(text, /HUDModLoader\.ba2\r?\nChatMod\.ba2/);
+});
+
+test('editing mod-order.txt changes what loads last', async () => {
+  seedDefaultIni();
+  // Two entries in an order the name sort would not produce, one of them in the
+  // wrong case: the file decides, and the list keeps the archive's own spelling.
+  nodeFs.writeFileSync(orderPath(), '# these two last, in this order\nchatmod.ba2\nA.ba2\n');
+
+  await updateArchiveList(hudProfile, makeApi().api);
+
+  assert.equal(readIni().data.Archive.sResourceArchive2List,
+    'A2.ba2,HUDModLoader.ba2,ChatMod.ba2,A.ba2');
+});
+
+test('an unreadable mod-order.txt only costs the order, not the rewrite', async () => {
+  seedDefaultIni();
+  // A directory where the file should be: reading it fails with something other
+  // than ENOENT.
+  nodeFs.mkdirSync(orderPath());
+
+  await updateArchiveList(hudProfile, makeApi().api);
+
+  assert.equal(readIni().data.Archive.sResourceArchive2List,
+    'A.ba2,A2.ba2,ChatMod.ba2,HUDModLoader.ba2');
 });
 
 test('archive order is stable regardless of the order mods are given in', () => {

@@ -26,6 +26,13 @@ dump of commit subjects.
   in the file, and no longer re-encodes it: the update edits a copy of the original,
   so its BOM and encoding survive.
 
+### Added
+
+- `mod-order.txt`, next to `Fallout76Custom.ini`, lists the archives that have to
+  load after all others. It ships with `HUDModLoader.ba2` and `ChatMod.ba2` so
+  HUDModLoader stays last and Text Chat still gets the final slot
+  ([mod 3144](https://www.nexusmods.com/fallout76/mods/3144)).
+
 ### Changed
 
 - Extension code lives in `lib/` modules behind `index.js` (game detection,

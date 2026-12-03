@@ -51,6 +51,33 @@ Fallout 76 is the active game:
 
 If you maintain `sResourceArchive2List` by hand alongside mods, turn this off.
 
+## Archive load order (`mod-order.txt`)
+
+Fallout 76 gives priority to the **last** archive in `sResourceArchive2List`: when two
+archives ship the same file, the later one wins. Some mods depend on that position,
+so the extension keeps a plain-text order file next to the INI:
+
+```
+%USERPROFILE%\Documents\My Games\Fallout 76\mod-order.txt
+```
+
+It is created on first run with these entries:
+
+```
+HUDModLoader.ba2
+ChatMod.ba2
+```
+
+- Archives named in the file are moved to the **end** of the list, in the order the
+  file lists them, so the last line ends up last. Everything else keeps the
+  extension's stable name order before them.
+- Names are matched regardless of case, and only take effect when a mod actually
+  provides that archive, so the file is harmless when those mods are not installed.
+- [HUDModLoader](https://www.nexusmods.com/fallout76/mods/3144) has to be last; with
+  the text chat mod, `ChatMod.ba2` has to be last instead — which is why it is the
+  final line. Delete a line to drop that override.
+- The file is only read, never rewritten, so your edits survive updates.
+
 ## Troubleshooting
 
 - **Mods are installed but nothing loads.** Open
@@ -63,6 +90,9 @@ If you maintain `sResourceArchive2List` by hand alongside mods, turn this off.
   left untouched on purpose rather than guessed at.
 - **The archive list looks stale after a manual deployment.** Click Deploy again;
   the list is refreshed when deployment finishes.
+- **A mod that must load last is not last.** Check `mod-order.txt` next to the INI:
+  archives are moved to the end of `sResourceArchive2List` in the order that file
+  lists them, and an archive is only moved if a mod actually provides it.
 
 ## Development
 
@@ -73,7 +103,7 @@ manual verification checklist used before a release.
 npm test
 ```
 
-Tests run on Node.js 22+, need no dependencies, and stub the Vortex runtime so the
+Tests run on Node.js 20+, need no dependencies, and stub the Vortex runtime so the
 extension logic can be exercised outside Vortex.
 
 ## Credits

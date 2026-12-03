@@ -53,6 +53,7 @@ Use Vortex APIs through the imports already established in `index.js`. If an API
 - `lib/game.js`: constants shared by the modules (game ids, INI paths, standard Data folders, settings key).
 - `lib/installer.js`: install destination logic (Data/ prefix and wrapper-folder stripping) and the `ba2archives` attribute.
 - `lib/custom-ini.js`: owns `Fallout76Custom.ini`: creates it when missing, keeps `sResourceArchive2List` in step with the profile, serializes writes, and keeps a one-time `.bak` of the original file.
+- `lib/mod-order.js`: reads `mod-order.txt` (next to that INI) and moves the archives it lists to the end of `sResourceArchive2List`, where the game lets them override earlier archives.
 - `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net registry).
 - `lib/settings.js`: settings reducer and the Mods-page toggle.
 - `lib/migration.js`: the 2.0.0 migration that backfills `ba2archives`.
@@ -76,6 +77,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Treat Vortex state and mod metadata as potentially incomplete. Uninstalled mods may leave stale profile state; missing records, attributes, and folders must not crash the extension.
 - Use `util.getSafe` or explicit existence checks for nested Vortex state.
 - Preserve unknown/manual INI entries unless the setting or behavior explicitly requires removing them.
+- Archive order comes from `mod-order.txt`, never from a list in code. Mods that have to load last (HUDModLoader, ChatMod) are named in that file's shipped defaults; the extension only moves them, so users can reorder or drop them without a code change.
 - Preserve file formatting when editing text INIs:
   - Retain existing line endings where practical.
   - Preserve BOMs.
@@ -139,6 +141,8 @@ the pull request what was not checked.
 | Disable it, toggle on | Its archives are removed |
 | Disable it, toggle off | Its archives are removed, every other entry survives |
 | Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
+| HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
+| `mod-order.txt` names only HUDModLoader | `HUDModLoader.ba2` is the last entry |
 | Deploy without a profile change | List still matches the enabled mods |
 | Switch to another profile without deploying | List matches the newly active profile |
 | First rewrite after install | `Fallout76Custom.ini.bak` exists and holds the pre-extension file |
