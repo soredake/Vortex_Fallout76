@@ -11,7 +11,7 @@ const { install } = require('./helpers/vortex-stub');
 const stub = install();
 const { classifyInstall, installAndRegisterArchives } =
   require(path.join(__dirname, '..', 'lib', 'installer.js'));
-const { keepIniFilesBeforeRemoval, rescuePath } =
+const { keepIniFilesBeforeRemoval, forgetInstalledIniFiles, rescuePath } =
   require(path.join(__dirname, '..', 'lib', 'ini-rescue.js'));
 test.after(() => stub.restore());
 
@@ -273,7 +273,11 @@ test('the replace flow restores the .ini rescued before the old mod was removed'
   await runInstall(state, UPDATE_DETAILS);
 
   assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
-  // The copy is consumed by the install instead of being left behind.
+  // The copy is still there: Vortex has not reported the install as successful yet,
+  // and until it does it is the only copy of the user's edits.
+  assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
+
+  await forgetInstalledIniFiles();
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
@@ -290,10 +294,12 @@ test('unticking the checkbox also restores the .ini rescued before removal', asy
     { api: makeApi(state, { dialogAnswer: { overwriteIniFiles: false } }) });
 
   assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
+
+  await forgetInstalledIniFiles();
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
-test('a reinstall discards the rescued copy instead of restoring it', async () => {
+test('a successful reinstall drops the rescued copy it did not restore', async () => {
   const state = updateState();
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
@@ -306,7 +312,40 @@ test('a reinstall discards the rescued copy instead of restoring it', async () =
     { api: makeApi(state, { dialogAnswer: { overwriteIniFiles: true } }) });
 
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
+  assert.equal(nodeFs.existsSync(rescuePath('config.ini')), true, 'kept until the install succeeds');
+
+  await forgetInstalledIniFiles();
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
+});
+
+test('a failed install leaves the kept .ini copy in place', async () => {
+  const state = updateState();
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+  removeDeployed('config.ini');
+
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  await runInstall(state, UPDATE_DETAILS);
+
+  // Vortex never emits did-install-mod when the install fails, and the old mod is
+  // already gone, so the kept copy is all that is left of the user's edits.
+  assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
+});
+
+test('finishing an install only drops the copies that install used', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  nodeFs.mkdirSync(path.dirname(rescuePath('other.ini')), { recursive: true });
+  nodeFs.writeFileSync(rescuePath('config.ini'), 'edited=by-user\r\n');
+  nodeFs.writeFileSync(rescuePath('other.ini'), 'left-by-another-mod\r\n');
+
+  // A fresh install of a mod that ships config.ini: it accounts for that file only.
+  await runInstall(makeState(), undefined);
+  await forgetInstalledIniFiles();
+
+  assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
+  assert.equal(nodeFs.existsSync(rescuePath('other.ini')), true);
 });
 
 test('an uninstall keeps nothing', async () => {

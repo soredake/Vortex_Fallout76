@@ -9,7 +9,7 @@ const { selectors, util } = require('vortex-api');
 const { GAME_ID, STEAM_APP_ID, TOOLS } = require('./lib/game');
 const { findGame, findExecutable } = require('./lib/discovery');
 const { testForArchives, installAndRegisterArchives } = require('./lib/installer');
-const { keepIniFilesBeforeRemoval } = require('./lib/ini-rescue');
+const { keepIniFilesBeforeRemoval, forgetInstalledIniFiles } = require('./lib/ini-rescue');
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
 const { migrate200 } = require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
@@ -148,6 +148,14 @@ function main(context) {
     // awaited, so the copies are on disk before the installer runs.
     context.api.onAsync('will-remove-mods', (gameId, modIds, options) =>
       keepIniFilesBeforeRemoval(context.api, gameId, modIds, options));
+
+    // The copies such an install used are dropped only once Vortex reports that the
+    // install succeeded. When it fails, the old mod is already removed and a copy is
+    // the only one of the user's edits left, so it has to stay.
+    context.api.onAsync('did-install-mod', (gameId) => {
+      if (gameId !== GAME_ID) return undefined;
+      return forgetInstalledIniFiles();
+    });
   });
 
   return true;

@@ -43,6 +43,7 @@ test('once() subscribes to the events that keep the archive list fresh', () => {
   assert.equal(typeof calls.events['profile-did-change'], 'function');
   assert.equal(typeof calls.asyncHandlers['did-deploy'], 'function');
   assert.equal(typeof calls.asyncHandlers['will-remove-mods'], 'function');
+  assert.equal(typeof calls.asyncHandlers['did-install-mod'], 'function');
   assert.equal(calls.stateChanges.length, 1);
   assert.deepEqual(calls.stateChanges[0].keyPath, ['persistent', 'profiles']);
 });
