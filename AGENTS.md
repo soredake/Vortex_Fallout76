@@ -50,13 +50,25 @@ Use Vortex APIs through the imports already established in `index.js`. If an API
 
 ## Project layout
 
-- `index.js`: main extension entry point. It contains game registration, installer logic, INI management, settings UI, and exported test helpers.
+- `index.js`: extension entry point. Registers the game, installer, migration, settings panel and event handlers; all behavior lives in `lib/`.
+- `lib/game.js`: constants shared by the modules (game ids, INI paths, standard Data folders, settings key).
+- `lib/installer.js`: install destination logic (Data/ prefix and wrapper-folder stripping) and the `ba2archives` attribute.
+- `lib/archive-list.js`: decides and writes `sResourceArchive2List` in `Fallout76Custom.ini`.
+- `lib/ini.js`: creates `Fallout76Custom.ini` when it is missing.
+- `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net registry).
+- `lib/settings.js`: settings reducer and the Mods-page toggle.
+- `lib/migration.js`: the 2.0.0 migration that backfills `ba2archives`.
+- `lib/notify.js`: user-facing notification helpers.
 - `info.json`: extension metadata and version.
-- `README.md`: user installation and project information.
-- `test/install-paths.test.js`: tests archive destination and wrapper-folder behavior.
+- `CHANGELOG.md`: curated, user-facing release notes; the release workflow publishes the section for the released version.
+- `README.md`: user-facing features, settings and troubleshooting.
+- `test/`: Node test-runner suites, one file per module, plus `test/helpers/vortex-stub.js`.
 - `assets/`: game and tool images.
 
-Keep public behavior in `index.js` and expose focused internals through `_installPaths` only when needed for automated tests.
+Keep `index.js` to wiring only. Behavior belongs in a `lib/` module so tests can
+require it directly: there are no test-only exports. Tests reach Vortex-only
+modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
+`test/helpers/vortex-stub.js` rather than stubbing them per file.
 
 ## Development rules
 
@@ -74,7 +86,8 @@ Keep public behavior in `index.js` and expose focused internals through `_instal
 - Avoid broad wrapper-folder stripping. Do not change destination behavior without first checking `test/install-paths.test.js`.
 - Avoid direct mutation of shared Vortex state unless dispatching or documented state mutation patterns require it.
 - Keep notifications user-facing and actionable. Use stable notification IDs.
-- Log caught operational errors with Vortex's `log` API instead of silently discarding them.
+- Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
+- Anything the extension loads at runtime must be listed in the `zip` step of `.github/workflows/release.yml` (currently `index.js info.json assets LICENSE README.md lib`). A new top-level folder ships only after it is added there.
 
 ## Fallout 76 specifics
 
@@ -110,7 +123,26 @@ Before completing changes:
 1. Run the complete test suite with `npm test`.
 2. Run `git diff --check` in the repository.
 3. Review the diff to ensure only intended files changed.
-4. Run the extension through Vortex and verify the specific behavior when Vortex runtime behavior, state shape, or Electron/Windows integration may be involved.
+4. Run the extension through Vortex and verify the specific behavior when Vortex runtime behavior, state shape, or Electron/Windows integration may be involved (see [Verifying in Vortex](#verifying-in-vortex)).
+
+## Verifying in Vortex
+
+No test in this repository can start Vortex, so anything that depends on Vortex
+state, deployment, or Windows paths has to be checked by hand. Run this matrix
+against a scratch profile after touching installer, INI or event code, and say in
+the pull request what was not checked.
+
+| Scenario | Expected |
+| --- | --- |
+| No `Fallout76Custom.ini` | Created with `[Archive]`, an empty `sResourceArchive2List`, and `bInvalidateOlderFiles=1` |
+| Enable a `.ba2` mod | Its archives appear in `sResourceArchive2List` |
+| Disable it, toggle on | Its archives are removed |
+| Disable it, toggle off | Its archives are removed, every other entry survives |
+| Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
+| Deploy without a profile change | List still matches the enabled mods |
+| Uninstall the mod | Its archives are removed |
+| Reinstall and re-enable it | Archives come back, with no duplicates |
+| Launch the game | The executable Vortex picked exists (Steam or Game Pass) |
 
 ## Change checklist
 
