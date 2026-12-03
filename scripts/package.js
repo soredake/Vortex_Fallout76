@@ -1,15 +1,11 @@
 'use strict';
 
-// Builds the same archive the release workflow publishes, so a build can be
-// dropped into Vortex (Extensions tab or %appdata%\Vortex\plugins) before a tag
-// exists.
+// Builds the archive that ships, so a build can be dropped into Vortex (Extensions
+// tab or %appdata%\Vortex\plugins) before a tag exists.
 //
-// Run with `npm run package`. Output: dist/Vortex_Fallout76-<version>.zip, which
-// is git-ignored.
-//
-// FILES is the single source of truth for what ships: the release workflow runs
-// this script instead of keeping its own copy of the list. Anything the extension
-// loads at runtime has to be listed here, or the packaged build breaks where the
+// Run with `npm run package`. The release workflow runs the same script and uploads
+// its output, so FILES below is the only list of what ships: anything the extension
+// loads at runtime must be listed here, or the packaged build breaks where the
 // repository does not.
 
 const { spawnSync } = require('node:child_process');
@@ -35,6 +31,8 @@ if (missing.length) {
 const distDir = path.join(repoRoot, 'dist');
 const archivePath = path.join(distDir, `Vortex_Fallout76-${version}.zip`);
 fs.mkdirSync(distDir, { recursive: true });
+// Both archivers update an existing archive rather than replacing it, so an entry
+// left over from an earlier build would survive; start from nothing.
 fs.rmSync(archivePath, { force: true });
 
 /**
@@ -74,7 +72,11 @@ function createArchive() {
 }
 
 if (!createArchive()) {
-  console.error('Packaging failed; dist/ was not written.');
+  // Remove a possibly truncated file, so this run leaves a usable archive or none.
+  // (A pre-flight failure exits before the old archive is deleted, deliberately
+  // keeping the last good build.)
+  fs.rmSync(archivePath, { force: true });
+  console.error('Packaging failed.');
   process.exit(1);
 }
 

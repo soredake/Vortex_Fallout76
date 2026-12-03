@@ -1,6 +1,5 @@
-# Local release packages built by `npm run package`.
+# `npm run package` output.
 dist/
 
-# The extension has no dependencies, and the release archive never contains
-# node_modules; anything installed here is a local tool only.
+# Dev-only tooling; the extension ships without dependencies.
 node_modules/

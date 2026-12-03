@@ -13,7 +13,7 @@ The extension is primarily CommonJS JavaScript and runs inside Vortex's Electron
 - Vortex extension code may use Node.js APIs, Electron APIs exposed by Vortex, and Vortex's extension APIs. CommonJS modules are the established style.
 - Do not assume browser-only JavaScript is sufficient for file-system or process operations.
 - Prefer APIs that work across Vortex-supported Windows environments. Fallout 76 paths and INI files are Windows-oriented; use `path.join`, `path.extname`, and `path.basename` rather than hard-coding `/` or `\\` separators.
-- TypeScript may be used only when consistent with the surrounding project and build setup. This repository currently has no TypeScript compiler or package manifest, so plain JavaScript is preferred unless a task explicitly introduces a TypeScript build.
+- TypeScript may be used only when consistent with the surrounding project and build setup. This repository has no TypeScript compiler and no dependencies, so plain JavaScript is preferred unless a task explicitly introduces a TypeScript build.
 - Preserve compatibility with Vortex's runtime. Do not add modern Node.js or package dependencies unless they are available to Vortex and the extension explicitly declares/supports them.
 
 ## Useful information about developing extensions
@@ -41,7 +41,6 @@ The extension is primarily CommonJS JavaScript and runs inside Vortex's Electron
 
 - `vortex-api`: game registration, settings reducers, Redux/state selectors, notifications, file helpers, logging, settings UI, and extension lifecycle.
 - `react` / `react-redux`: settings UI and Redux connection.
-- `bluebird`: Promise implementation used in existing Vortex extension code.
 - `winapi-bindings`: Windows game discovery and registry access.
 - `semver`: extension migration/version checks.
 - `vortex-parse-ini`: Fallout 76 INI reading and writing.
@@ -87,7 +86,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Keep notifications user-facing and actionable. Use stable notification IDs.
 - Keep `Fallout76Custom.ini` access inside `lib/custom-ini.js`. It serializes read-modify-write cycles (concurrent rewrites would save a list built from a stale read), writes through a `.tmp` file plus rename so a crash cannot leave a half-written INI, and keeps the user's original as `Fallout76Custom.ini.bak`.
 - Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
-- Anything the extension loads at runtime must be listed in `FILES` in `scripts/package.js` (currently `index.js info.json assets LICENSE README.md lib`). It is the only copy of that list: the release workflow runs `npm run package` and uploads `dist/Vortex_Fallout76-<version>.zip`, so a local build and a released build cannot differ.
+- Anything the extension loads at runtime must be listed in `FILES` in `scripts/package.js` (currently `index.js info.json assets LICENSE README.md lib`). That is the only copy of the list: the release workflow runs `npm run package` and uploads its output, so local and released builds cannot diverge.
 
 ## Fallout 76 specifics
 
