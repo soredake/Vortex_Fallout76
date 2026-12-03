@@ -53,7 +53,7 @@ Use Vortex APIs through the imports already established in `index.js`. If an API
 - `index.js`: extension entry point. Registers the game, installer, migration, settings panel and event handlers; all behavior lives in `lib/`.
 - `lib/game.js`: constants shared by the modules (game ids, INI paths, standard Data folders, settings key).
 - `lib/installer.js`: install destination logic (Data/ prefix and wrapper-folder stripping) and the `ba2archives` attribute.
-- `lib/custom-ini.js`: owns `Fallout76Custom.ini`: creates it when missing and keeps `sResourceArchive2List` in step with the profile.
+- `lib/custom-ini.js`: owns `Fallout76Custom.ini`: creates it when missing, keeps `sResourceArchive2List` in step with the profile, serializes writes, and keeps a one-time `.bak` of the original file.
 - `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net registry).
 - `lib/settings.js`: settings reducer and the Mods-page toggle.
 - `lib/migration.js`: the 2.0.0 migration that backfills `ba2archives`.
@@ -85,6 +85,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Avoid broad wrapper-folder stripping. Do not change destination behavior without first checking `test/install-paths.test.js`.
 - Avoid direct mutation of shared Vortex state unless dispatching or documented state mutation patterns require it.
 - Keep notifications user-facing and actionable. Use stable notification IDs.
+- Keep `Fallout76Custom.ini` access inside `lib/custom-ini.js`. It serializes read-modify-write cycles (concurrent rewrites would save a list built from a stale read), writes through a `.tmp` file plus rename so a crash cannot leave a half-written INI, and keeps the user's original as `Fallout76Custom.ini.bak`.
 - Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
 - Anything the extension loads at runtime must be listed in **both** `FILES` in `scripts/package.js` and the `zip` step of `.github/workflows/release.yml` (currently `index.js info.json assets LICENSE README.md lib`). A new top-level folder ships only after it is added to both, or a local build and a released build differ.
 
@@ -101,7 +102,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 
 ## Testing
 
-Run tests with Node.js 22+ (Node's built-in test runner). From the repository root:
+Run tests with Node.js 20+ (Node's built-in test runner). `engines` in `package.json` declares that floor and CI runs the suite on Node 20 and 22; the extension itself runs on the Node bundled with Vortex. From the repository root:
 
 ```powershell
 npm test
@@ -139,6 +140,8 @@ the pull request what was not checked.
 | Disable it, toggle off | Its archives are removed, every other entry survives |
 | Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
 | Deploy without a profile change | List still matches the enabled mods |
+| Switch to another profile without deploying | List matches the newly active profile |
+| First rewrite after install | `Fallout76Custom.ini.bak` exists and holds the pre-extension file |
 | Uninstall the mod | Its archives are removed |
 | Reinstall and re-enable it | Archives come back, with no duplicates |
 | Launch the game | The executable Vortex picked exists (Steam or Game Pass) |

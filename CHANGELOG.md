@@ -18,6 +18,10 @@ dump of commit subjects.
 - A `Fallout76Custom.ini` that cannot be read or written now raises a Vortex
   notification. Before, the only trace was in the log, which looks exactly like
   "mods are installed but nothing loads".
+- Two archive-list updates that overlap can no longer save a stale list: INI
+  rewrites are queued instead of interleaving.
+- An `sResourceArchive2List` key spelled with different capitalization is updated
+  in place. It used to gain a duplicate key, leaving the game reading the old list.
 
 ### Changed
 
@@ -26,6 +30,17 @@ dump of commit subjects.
   Vortex, but releases now ship the `lib` folder next to `index.js`.
 - A release artifact is only built when the tests pass, and the release notes come
   from this file instead of being generated from commit subjects.
+- Xbox / Game Pass installs are found through their `Content` folder, so mods
+  deploy to the `Data` folder the game actually reads.
+- A mod whose only top-level file is an `.ini` keeps its folder. It used to be
+  flattened into `Data`, which lost the folder the mod expected.
+- The archive list is written in a stable order (by archive name), so which mod
+  wins a file conflict no longer depends on the order mods were enabled.
+- Before the first rewrite the original `Fallout76Custom.ini` is kept as
+  `Fallout76Custom.ini.bak`, and updates go through a temporary file, so a crash
+  cannot leave a half-written INI.
+- Switching to another profile refreshes the archive list even when nothing needs
+  deploying.
 
 ## [2.4.0] - 2026-11-15
 
