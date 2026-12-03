@@ -26,10 +26,9 @@ jobs:
       - name: Run tests
         run: npm test
 
-  # scripts/package.js shells out to `zip`, and only falls back to PowerShell on
-  # Windows, so nowhere else in CI runs that branch. The release job packages with
-  # the same script and uploads whatever it produced, so this checks the archive
-  # itself: name, integrity, and that it holds the runtime files and nothing else.
+  # The release job uploads whatever `npm run package` produced, so this builds a
+  # second one on Linux and checks it: name, integrity, that the runtime files are
+  # inside, and that nothing development-only leaked in.
   package:
     runs-on: ubuntu-latest
     steps:
@@ -38,9 +37,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-
-      - name: Install zip if the image lacks it
-        run: command -v zip >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y zip)
 
       - name: Build the archive
         run: npm run package
@@ -58,19 +54,18 @@ jobs:
           # endings would break the exact matches below.
           entries=$(unzip -Z1 "$archive" | tr -d '\r' | tr '\\' '/')
 
-          for required in index.js info.json LICENSE README.md; do
-            echo "$entries" | grep -Fxq "$required" \
-              || { echo "::error::$required is missing from $archive"; exit 1; }
-          done
+          # index.js shipping without the modules it requires is the release failure
+          # this catches; every lib module is listed so a new one cannot be forgotten.
+          missing=$(printf '%s\n' index.js info.json LICENSE README.md lib/*.js \
+            | while read -r file; do
+                echo "$entries" | grep -Fxq "$file" || echo "$file"
+              done)
+          if [ -n "$missing" ]; then
+            echo "::error::missing from $archive: $(echo $missing)"
+            exit 1
+          fi
 
-          # Every module the entry point requires has to be in there, which is the
-          # failure the release path cares about: index.js ships, lib/ does not.
-          for module in lib/*.js; do
-            echo "$entries" | grep -Fxq "$module" \
-              || { echo "::error::$module is missing from $archive"; exit 1; }
-          done
-
-          echo "$entries" | grep -q '^assets/' \
+          echo "$entries" | grep -Eq '^assets/.+' \
             || { echo "::error::assets/ is missing from $archive"; exit 1; }
 
           if echo "$entries" | grep -qE '^(test|scripts|dist)/'; then

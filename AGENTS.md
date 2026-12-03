@@ -60,7 +60,7 @@ Use Vortex APIs through the imports already established in `index.js`. If an API
 - `info.json`: extension metadata and version.
 - `CHANGELOG.md`: curated, user-facing release notes; the release workflow publishes the section for the released version.
 - `README.md`: user-facing features, settings and troubleshooting.
-- `test/`: Node test-runner suites, one file per module, plus `test/helpers/vortex-stub.js`.
+- `test/`: Node test-runner suites, one file per module, plus `test/helpers/vortex-stub.js` (Vortex-only modules) and `test/helpers/context.js` (a recording extension context for the `index.js` wiring tests).
 - `scripts/package.js`: builds `dist/Vortex_Fallout76-<version>.zip` for local testing in Vortex (`npm run package`).
 - `assets/`: game and tool images.
 
@@ -91,6 +91,7 @@ modules (`vortex-api`, `react`, `winapi-bindings`, ...) through
 - Never let the INI parser create the file it writes. Vortex's Windows format applies only the changed keys through `WritePrivateProfileString`, so it edits the file at the path it is given and keeps that file's encoding and BOM; a path that does not exist yet yields a file containing nothing but the touched keys, in Windows' default encoding. The `.tmp` file is therefore a byte copy of the original before the parser touches it.
 - Log caught operational errors with Vortex's `log` API instead of silently discarding them. When the user can act on the failure (an unreadable or unwritable INI), also raise a notification: a log-only failure looks identical to a broken mod.
 - Anything the extension loads at runtime must be listed in `FILES` in `scripts/package.js` (currently `index.js info.json assets LICENSE README.md lib`). That is the only copy of the list: the release workflow runs `npm run package` and uploads its output, so local and released builds cannot diverge.
+- The archive is written by `scripts/zip.js`, not by an external archiver. Both `zip` and PowerShell's `Compress-Archive` produce platform-dependent output, and Compress-Archive wrote backslashes into the local header while the central directory kept slashes, which some readers reject. Keep the writer dependency-free and deterministic.
 
 ## Fallout 76 specifics
 
@@ -121,7 +122,7 @@ With no path argument the runner discovers the test files itself, so this is the
 
 The tests stub Vortex-only modules so pure installer behavior can run in plain Node.js. Do not add Vortex runtime dependencies to test setup when a stub or pure function is sufficient.
 
-CI also runs a `package` job: `npm run package` on Linux, which is the only place the script's `zip` branch executes (this machine has no `zip`, so local builds take the PowerShell fallback). The job then checks the archive's name against `info.json`, its integrity, that every `lib/*.js` module and `assets/` are inside it, and that no `test/`, `scripts/` or `dist/` entry shipped.
+CI also runs a `package` job: `npm run package`, then a check that the archive's name matches `info.json`, that it passes an integrity test, that every `lib/*.js` module and an `assets/` file are inside it, and that no `test/`, `scripts/` or `dist/` entry shipped.
 
 Before completing changes:
 
