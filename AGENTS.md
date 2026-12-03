@@ -53,12 +53,10 @@ Use Vortex APIs through the imports already established in `index.js`. If an API
 - `index.js`: extension entry point. Registers the game, installer, migration, settings panel and event handlers; all behavior lives in `lib/`.
 - `lib/game.js`: constants shared by the modules (game ids, INI paths, standard Data folders, settings key).
 - `lib/installer.js`: install destination logic (Data/ prefix and wrapper-folder stripping) and the `ba2archives` attribute.
-- `lib/archive-list.js`: decides and writes `sResourceArchive2List` in `Fallout76Custom.ini`.
-- `lib/ini.js`: creates `Fallout76Custom.ini` when it is missing.
+- `lib/custom-ini.js`: owns `Fallout76Custom.ini`: creates it when missing and keeps `sResourceArchive2List` in step with the profile.
 - `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net registry).
 - `lib/settings.js`: settings reducer and the Mods-page toggle.
 - `lib/migration.js`: the 2.0.0 migration that backfills `ba2archives`.
-- `lib/notify.js`: user-facing notification helpers.
 - `info.json`: extension metadata and version.
 - `CHANGELOG.md`: curated, user-facing release notes; the release workflow publishes the section for the released version.
 - `README.md`: user-facing features, settings and troubleshooting.

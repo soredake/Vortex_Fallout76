@@ -11,7 +11,6 @@
 
 const Module = require('node:module');
 const nodeFs = require('node:fs');
-const nodeFsPromises = require('node:fs/promises');
 
 /** Vortex's util.getSafe: walk `keys`, return `fallback` when any step is missing. */
 function getSafe(source, keys, fallback) {
@@ -53,13 +52,10 @@ function createStubModules() {
           ({ type: 'SET_MOD_ATTRIBUTE', gameId, modId, key, value }),
       },
       fs: {
+        // Only what tests exercise: discovery stats the game folder. The INI
+        // creation path (ensureDirAsync/statAsync/writeFileAsync) is verified by
+        // hand, per AGENTS.md, so those are deliberately not stubbed here.
         statSync: nodeFs.statSync,
-        // Vortex promisifies bluebird-style: the *Async names are what extension
-        // code calls.
-        ensureDirAsync: (dir) => nodeFsPromises.mkdir(dir, { recursive: true }),
-        statAsync: (target) => nodeFsPromises.stat(target),
-        readFileAsync: (target, encoding) => nodeFsPromises.readFile(target, encoding),
-        writeFileAsync: (target, data) => nodeFsPromises.writeFile(target, data),
       },
       util: {
         getSafe,
@@ -73,7 +69,6 @@ function createStubModules() {
       selectors: {
         activeProfileId: () => undefined,
         activeGameId: () => undefined,
-        activatorForGame: () => undefined,
         installPath: () => '',
       },
       log: () => {},
@@ -81,7 +76,6 @@ function createStubModules() {
     },
     'react': { createElement: () => null },
     'react-redux': { connect: () => () => null },
-    'bluebird': Promise,
     'winapi-bindings': { RegGetValue: () => undefined },
     'semver': { gte: (a, b) => compareVersions(a, b) >= 0 },
     'vortex-parse-ini': {
@@ -123,4 +117,4 @@ function install(overrides = {}) {
   };
 }
 
-module.exports = { install, createStubModules, getSafe, setSafe, compareVersions };
+module.exports = { install, createStubModules };

@@ -98,13 +98,8 @@ test('migrate200 does nothing on versions that already have the attribute', asyn
   assert.deepEqual(dispatched, []);
 });
 
-test('migrate200 does nothing when Fallout 76 was never discovered', async () => {
+test('migrate200 does nothing when there is no managed install to migrate', async () => {
   await withTimeout(migrate200(makeApi({ discovered: false }), '1.9.0'));
-
-  assert.deepEqual(walked, []);
-});
-
-test('migrate200 does nothing when no mods are installed', async () => {
   await withTimeout(migrate200(makeApi({ mods: {} }), '1.9.0'));
 
   assert.deepEqual(walked, []);

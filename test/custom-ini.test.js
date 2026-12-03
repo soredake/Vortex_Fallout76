@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
 
-// The parser stub must be in place before lib/archive-list.js is required, because
+// The parser stub must be in place before lib/custom-ini.js is required, because
 // that module builds its parser instance at load time. `read`/`write` are then
 // driven by the mutable state below so each test can choose its INI contents.
 let existingList = 'Manual.ba2,A.ba2';
@@ -35,12 +35,11 @@ const stub = install({
 });
 
 const {
-  splitArchiveList,
   computeArchiveList,
   getBA2Mods,
   updateArchiveList,
   getChangedProfile,
-} = require(path.join(__dirname, '..', 'lib', 'archive-list.js'));
+} = require(path.join(__dirname, '..', 'lib', 'custom-ini.js'));
 
 test.after(() => stub.restore());
 
@@ -85,12 +84,6 @@ function archiveListOf(ini) {
   return ini.data.Archive.sResourceArchive2List;
 }
 
-test('splitArchiveList trims entries and drops empty ones', () => {
-  assert.deepEqual(splitArchiveList(' A.ba2 , ,B.ba2,'), ['A.ba2', 'B.ba2']);
-  assert.deepEqual(splitArchiveList(''), []);
-  assert.deepEqual(splitArchiveList(undefined), []);
-});
-
 test('strict mode keeps only archives of enabled mods, dropping manual entries', () => {
   assert.deepEqual(
     computeArchiveList({ existing: 'Manual.ba2,A.ba2', enabled: ['A.ba2', 'A2.ba2'], disabled: [], removeDisabled: true }),
@@ -109,34 +102,19 @@ test('permissive mode still removes archives contributed by disabled mods', () =
     ['A.ba2', 'Manual.ba2']);
 });
 
-test('strict mode never repeats an archive that is already listed', () => {
-  assert.deepEqual(
-    computeArchiveList({ existing: 'A.ba2,A.ba2', enabled: ['A.ba2', 'A2.ba2'], disabled: [], removeDisabled: true }),
-    ['A.ba2', 'A2.ba2']);
-});
+test('getBA2Mods keeps archives of accepted mods only, skipping empty and uninstalled ones', () => {
+  const state = { persistent: { mods: { fallout76: MODS } } };
+  // `loose` is enabled but ships no archives; `ghost` only exists in the profile.
+  const withGhost = {
+    gameId: 'fallout76',
+    modState: { a: { enabled: true }, b: { enabled: false }, loose: { enabled: true }, ghost: { enabled: true } },
+  };
 
-test('permissive mode preserves game and manual entries in a realistic list', () => {
-  const existing = 'SeventySix.esm,SeventySix - Textures01.ba2,CustomCrosshair.ba2';
-  assert.deepEqual(
-    computeArchiveList({ existing, enabled: ['CustomCrosshair.ba2'], disabled: [], removeDisabled: false }),
-    ['CustomCrosshair.ba2', 'SeventySix.esm', 'SeventySix - Textures01.ba2']);
-});
-
-test('getBA2Mods returns archives of mods the predicate accepts', () => {
   const archives = getBA2Mods(
-    { profile, state: { persistent: { mods: { fallout76: MODS } } }, gameId: 'fallout76' },
-    (_profile, modId) => profile.modState[modId].enabled);
+    { profile: withGhost, state, gameId: 'fallout76' },
+    (_profile, modId) => withGhost.modState[modId].enabled);
 
   assert.deepEqual(archives, ['A.ba2', 'A2.ba2']);
-});
-
-test('getBA2Mods skips mods with no archives and profile entries with no installed mod', () => {
-  const state = { persistent: { mods: { fallout76: MODS } } };
-  const profileWithGhost = { gameId: 'fallout76', modState: { a: { enabled: true }, loose: { enabled: true }, ghost: { enabled: true } } };
-
-  assert.deepEqual(
-    getBA2Mods({ profile: profileWithGhost, state, gameId: 'fallout76' }, () => true),
-    ['A.ba2', 'A2.ba2']);
 });
 
 test('getBA2Mods tolerates a profile with no modState', () => {

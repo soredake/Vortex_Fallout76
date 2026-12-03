@@ -9,8 +9,7 @@ const { selectors, util } = require('vortex-api');
 const { GAME_ID, STEAM_APP_ID, TOOLS } = require('./lib/game');
 const { findGame, findExecutable } = require('./lib/discovery');
 const { testForArchives, installAndRegisterArchives } = require('./lib/installer');
-const { updateArchiveList, getChangedProfile } = require('./lib/archive-list');
-const { ensureCustomINI } = require('./lib/ini');
+const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
 const { migrate200 } = require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
 
