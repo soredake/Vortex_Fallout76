@@ -24,9 +24,15 @@ function makeGameDir(files) {
   const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-discovery-'));
   tempDirs.push(dir);
   for (const file of files) {
-    nodeFs.writeFileSync(path.join(dir, file), '');
+    const target = path.join(dir, file);
+    nodeFs.mkdirSync(path.dirname(target), { recursive: true });
+    nodeFs.writeFileSync(target, '');
   }
   return dir;
+}
+
+function stubStorePath(gamePath) {
+  stub.modules['vortex-api'].util.GameStoreHelper.findByAppId = async () => ({ gamePath });
 }
 
 test('findExecutable picks the Steam executable', () => {
@@ -48,10 +54,27 @@ test('findExecutable falls back to the Steam name for a broken install', () => {
   assert.equal(findExecutable(undefined), 'Fallout76.exe');
 });
 
-test('findGame returns the path discovered through a game store', async () => {
-  stub.modules['vortex-api'].util.GameStoreHelper.findByAppId = async () => ({ gamePath: 'C:/Games/Fallout76' });
+test('findGame returns the store path when that folder holds Data', async () => {
+  const dir = makeGameDir(['Data/readme.txt']);
+  stubStorePath(dir);
 
-  assert.equal(await findGame(), 'C:/Games/Fallout76');
+  assert.equal(await findGame(), dir);
+});
+
+test('findGame descends into Content for a Game Pass style install', async () => {
+  // Game Pass installs keep the game files one level down; mods deploy to
+  // <game path>/Data, so the folder holding Data is the one Vortex needs.
+  const dir = makeGameDir(['Content/Data/readme.txt', 'Content/Project76_GamePass.exe']);
+  stubStorePath(dir);
+
+  assert.equal(await findGame(), path.join(dir, 'Content'));
+});
+
+test('findGame keeps the store path when no Data folder exists', async () => {
+  const dir = makeGameDir([]);
+  stubStorePath(dir);
+
+  assert.equal(await findGame(), dir);
 });
 
 test('findGame reads the Bethesda.net registry value', async () => {
