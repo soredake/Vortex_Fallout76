@@ -32,7 +32,7 @@ test('main registers the game, installer, migration, settings and reducer', () =
   assert.deepEqual(calls.reducers[0][0], ['settings', 'fallout76']);
 });
 
-test('once() subscribes to the events that keep the archive list fresh', () => {
+test('once() subscribes to the events that keep the archive list fresh', async () => {
   const { context, calls } = makeContext();
   main(context);
 
@@ -44,6 +44,13 @@ test('once() subscribes to the events that keep the archive list fresh', () => {
   assert.equal(typeof calls.asyncHandlers['did-deploy'], 'function');
   assert.equal(typeof calls.asyncHandlers['will-remove-mods'], 'function');
   assert.equal(typeof calls.asyncHandlers['did-install-mod'], 'function');
+
+  // emitAndAwait only waits for what the listener returns, so the rescue handler
+  // has to hand back a promise: registration alone does not make it awaited.
+  const handling = calls.asyncHandlers['will-remove-mods']('skyrim', [], { willBeReplaced: true });
+  assert.equal(typeof handling.then, 'function', 'returns a promise for Vortex to await');
+  await handling;
+
   assert.equal(calls.stateChanges.length, 1);
   assert.deepEqual(calls.stateChanges[0].keyPath, ['persistent', 'profiles']);
 });
