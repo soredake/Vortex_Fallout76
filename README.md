@@ -13,7 +13,8 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
   (`ModName/ModName.ba2`), while keeping functional folders such as
   `XSCAL/Plugins`.
 - **Archive tracking** — records every `.ba2` a mod ships, so enabling and
-  disabling mods actually changes what the game loads.
+  disabling mods actually changes what the game loads, and reads each archive as it
+  is installed so a `.ba2` the game would load nothing from is named in the log.
 - **INI maintenance** — creates `Fallout76Custom.ini` when missing (including the
   `bInvalidateOlderFiles=1` line mods need) and rewrites `sResourceArchive2List`
   after every profile change and every deployment.
@@ -137,6 +138,23 @@ npm test
 
 Tests run on Node.js 20+, need no dependencies, and stub the Vortex runtime so the
 extension logic can be exercised outside Vortex.
+
+### BA2 reader
+
+Reading `.ba2` archives uses [ba2-toolkit](https://github.com/soredake/ba2-toolkit)
+(GPL-3.0, like this extension). Upstream is TypeScript ESM and is not published to
+npm, so its reading modules are vendored under `third_party/ba2-toolkit` and
+bundled into the committed CommonJS file `lib/vendor/ba2-toolkit.cjs`. After
+changing that source, or its entry (`scripts/vendor-entry.js`), run:
+
+```bash
+npm install          # once: esbuild is a dev dependency
+npm run build:vendor
+```
+
+The bundle records a hash of its inputs and `npm test` fails when it no longer
+matches, so a stale bundle cannot ship. `npm test` and `npm run package` themselves
+still need no install.
 
 ## Credits
 

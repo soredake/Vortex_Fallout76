@@ -7,6 +7,14 @@ dump of commit subjects.
 
 ## [Unreleased]
 
+### Added
+
+- Each `.ba2` a mod ships is now checked while it is being installed. An archive
+  that cannot be read (a renamed BSA, a truncated download, a repack that produced
+  a broken file) is named in the log, because the game loads nothing from it even
+  though it is listed in `sResourceArchive2List`. A broken archive never blocks
+  the install.
+
 ### Fixed
 
 - Upgrading from a pre-2.0.0 install no longer hangs. The migration that records

@@ -5,7 +5,11 @@
     "node": ">=20"
   },
   "scripts": {
+    "build:vendor": "node scripts/build-vendor.js",
     "package": "node scripts/package.js",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
