@@ -109,7 +109,8 @@ never by stubbing them per file.
   [invariants](docs/invariants.md#dll-mods-deploy-into-the-game-folder))
 - Never `require` anything under `third_party/`: go through `lib/ba2.js`. After changing
   the vendored source, the entry or `SOURCES`, run `npm run build:vendor`; the bundle is
-  committed and hash-checked. (why:
+  committed and hash-checked, and CI rebuilds it to prove the committed bytes match the
+  sources. (why:
   [invariants](docs/invariants.md#the-ba2-reader-is-vendored-and-bundled))
 - A structurally damaged `.ba2` (bad magic, tables or a name table past the end)
   refuses the install: `util.UserCanceled` plus an error naming the archive, because the

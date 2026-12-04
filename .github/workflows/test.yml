@@ -26,6 +26,29 @@ jobs:
       - name: Run tests
         run: npm test
 
+  # lib/vendor/ba2-toolkit.cjs is committed so the extension, its tests and packaging
+  # work without an install or a network. test/ba2.test.js only proves the bundle is not
+  # stale (it hashes the inputs); this proves the committed bytes are exactly what the
+  # pinned esbuild builds from those inputs, so a hand-edited or outdated bundle cannot
+  # reach a release.
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install the build toolchain
+        run: npm ci
+
+      - name: Build the vendored bundle
+        run: npm run build:vendor
+
+      - name: The committed bundle matches its sources
+        run: git diff --exit-code lib/vendor
+
   # The release job uploads whatever `npm run package` produced, so this builds a
   # second one on Linux and checks it: name, integrity, that the runtime files are
   # inside, and that nothing development-only leaked in.
