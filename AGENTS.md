@@ -103,7 +103,9 @@ never by stubbing them per file.
 - A `.dll` at an archive root is a DLL proxy: emit `setmodtype` with `MOD_TYPE_ROOT`,
   keep `.dll` in `MOD_ROOT_EXTENSIONS`, refuse a DLL another mod already has in the game
   folder (`util.UserCanceled` plus a notification naming it), never overwrite, and repair
-  legacy installs with `migrateDllMods`. (why:
+  legacy installs with `migrateDllMods`. A `.ba2` in such a mod is left out of
+  `ba2archives` and reported, because the game only loads archives from `Data/` and that
+  mod deploys to the game folder. (why:
   [invariants](docs/invariants.md#dll-mods-deploy-into-the-game-folder))
 - Never `require` anything under `third_party/`: go through `lib/ba2.js`. After changing
   the vendored source, the entry or `SOURCES`, run `npm run build:vendor`; the bundle is

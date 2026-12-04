@@ -14,6 +14,10 @@ dump of commit subjects.
   the game never resolves, so the mod did nothing in game. The install says where the
   file went, and a mod shipping two archives with one file name is refused, because
   only one of them can exist there.
+- A DLL mod that also ships a `.ba2` no longer lists that archive in
+  `sResourceArchive2List`. Such a mod is installed into the game folder, and the game
+  loads archives only from `Data/`, so the entry would never load; the install says so
+  instead.
 - Installing a mod no longer ends in an "Invalid event handler" error. The extension
   listened for one of Vortex's events in a way only awaited events allow, so every
   successful install reported an error after it had already finished properly.

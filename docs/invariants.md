@@ -105,6 +105,12 @@ all-or-nothing, so the whole mod deploys to the root: XSCAL's `xscal.ini` landin
 `dxgi.dll` is correct. `.dll` is also in `MOD_ROOT_EXTENSIONS`, which is what strips a
 packaging wrapper from `XSCAL/dxgi.dll`.
 
+Because the type is all-or-nothing, a `.ba2` in such a mod would deploy next to the
+executable, where the game loads no archives. Those files are therefore left out of
+`ba2archives` and reported at install: listing them would look right and load nothing.
+No shipping DLL mod does this; the case matters because the alternative is a silently
+dead entry in sResourceArchive2List.
+
 Two mods cannot provide the same DLL, because the game loads one file. The check is the
 file on disk: a mod installed before the type existed records nothing, and a copy put
 there by hand is just as much a conflict. The `rootDlls` attribute only supplies the

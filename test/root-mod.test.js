@@ -203,6 +203,30 @@ test('another mod DLL is reported even while replacing a different mod', async (
   assert.match(api.notifications[0].message, /installed by "ZFE"/);
 });
 
+test('a DLL mod that also ships an archive warns instead of listing it', async () => {
+  const state = makeState();
+  const api = makeApi(state);
+
+  // Two top-level folders, so the archive keeps its path rather than being flattened.
+  const result = await runInstall(state, ['dxgi.dll', 'xscal.ini', 'Docs/readme.txt', 'Sub/Other.ba2'],
+    { api });
+
+  // The game-folder type deploys everything next to the executable, where the game
+  // loads no archives, so an sResourceArchive2List entry would point at a file it never
+  // opens. The archive is neither listed nor moved into Data/.
+  assert.deepEqual(attributes(result.instructions), [
+    { type: 'setmodtype', value: 'fallout76-root' },
+    { type: 'attribute', key: 'rootDlls', value: ['dxgi.dll'] },
+  ]);
+  assert.deepEqual(result.instructions.filter((instruction) => instruction.type === 'copy')
+    .map((copy) => copy.destination),
+  ['dxgi.dll', 'xscal.ini', 'Docs/readme.txt', 'Sub/Other.ba2']);
+
+  assert.equal(api.notifications.length, 1);
+  assert.equal(api.notifications[0].id, 'fallout76-ba2-game-folder');
+  assert.match(api.notifications[0].message, /Sub\\Other\.ba2/);
+});
+
 test('a mod without a root DLL is never refused and asks for nothing', async () => {
   seedGameFile('dxgi.dll');
   const state = makeState();
