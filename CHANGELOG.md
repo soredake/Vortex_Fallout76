@@ -7,6 +7,12 @@ dump of commit subjects.
 
 ## [Unreleased]
 
+### Fixed
+
+- A mod that keeps its `.ba2` in a subfolder of `Data/` is listed with that path in
+  `sResourceArchive2List` instead of only the file name, which the game would not
+  find, and the install says that an archive in a subfolder may not load.
+
 ## [2.5.0] - 2026-12-04
 
 ### Fixed

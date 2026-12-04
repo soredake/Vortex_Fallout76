@@ -26,6 +26,7 @@ const stub = install({
           throw new Error('staging folder is gone');
         }
         callback(path.join(dir, 'MyMod.ba2'));
+        callback(path.join(dir, 'Archives', 'Nested.ba2'));
         callback(path.join(dir, 'textures', 'foo.dds'));
       },
     },
@@ -82,7 +83,8 @@ test('migrate200 records ba2archives and settles', async () => {
   assert.deepEqual(dispatched.map((action) => action.key), ['ba2archives']);
   assert.equal(dispatched[0].type, 'SET_MOD_ATTRIBUTE');
   assert.equal(dispatched[0].modId, 'm1');
-  assert.deepEqual(dispatched[0].value, ['MyMod.ba2']);
+  // Relative to the mod folder, which is where Data/ puts it.
+  assert.deepEqual(dispatched[0].value, ['MyMod.ba2', 'Archives\\Nested.ba2']);
 });
 
 test('migrate200 skips a mod whose folder cannot be walked and still migrates the rest', async () => {

@@ -348,6 +348,44 @@ test('the installer records archives but keeps no .ini list of its own', async (
   assert.deepEqual(attributes, [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] }]);
 });
 
+test('an archive in a subfolder of Data is listed with its path and reported', async () => {
+  // Two top-level folders, so the single-wrapper-folder flattening does not apply and
+  // the archive really is deployed to Data/ModName/Mod.ba2.
+  seedExtract({ 'ModName/Mod.ba2': '', 'Docs/readme.txt': '' });
+  const notifications = [];
+  const state = makeState();
+  const api = makeApi(state);
+  api.sendNotification = (notification) => notifications.push(notification);
+
+  const result = await runInstall(state, undefined,
+    { files: ['ModName/Mod.ba2', 'Docs/readme.txt'], api });
+
+  const attributes = result.instructions.filter((i) => i.type === 'attribute');
+  // Data/ is where the game looks the entry up, so the path has to be part of it.
+  assert.deepEqual(attributes,
+    [{ type: 'attribute', key: 'ba2archives', value: ['ModName\\Mod.ba2'] }]);
+
+  const reported = notifications.filter((n) => n.id === 'fallout76-ba2-subfolder');
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0].type, 'warning');
+  assert.match(reported[0].message, /ModName\\Mod\.ba2/);
+});
+
+test('an archive directly in Data is listed by its file name and not reported', async () => {
+  seedExtract({ 'Mod.ba2': '' });
+  const notifications = [];
+  const state = makeState();
+  const api = makeApi(state);
+  api.sendNotification = (notification) => notifications.push(notification);
+
+  const result = await runInstall(state, undefined, { files: ['Mod.ba2'], api });
+
+  const attributes = result.instructions.filter((i) => i.type === 'attribute');
+  assert.deepEqual(attributes,
+    [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] }]);
+  assert.deepEqual(notifications.filter((n) => n.id === 'fallout76-ba2-subfolder'), []);
+});
+
 test('non-.ini files are never touched', async () => {
   seedExtract({ 'readme.txt': 'from=archive\r\n' });
   seedDeployed('readme.txt', 'edited=by-user\r\n');

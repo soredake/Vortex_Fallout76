@@ -62,6 +62,20 @@ test('applyArchiveOrder does not duplicate an archive listed twice', () => {
     ['A.ba2', 'ChatMod.ba2']);
 });
 
+test('a name from mod-order.txt also matches an archive in a subfolder of Data', () => {
+  // The list holds `Mods\ChatMod.ba2` (the mod keeps it in a subfolder), the order
+  // file names it the way the archive appears in Data.
+  assert.deepEqual(
+    applyArchiveOrder(['Mods\\ChatMod.ba2', 'A.ba2'], ['ChatMod.ba2']),
+    ['A.ba2', 'Mods\\ChatMod.ba2']);
+});
+
+test('a path in mod-order.txt matches only that archive', () => {
+  assert.deepEqual(
+    applyArchiveOrder(['One\\Mod.ba2', 'A.ba2', 'Two\\Mod.ba2'], ['One\\Mod.ba2']),
+    ['A.ba2', 'Two\\Mod.ba2', 'One\\Mod.ba2']);
+});
+
 test('applyArchiveOrder is a no-op without a priority list', () => {
   const archives = ['B.ba2', 'A.ba2'];
   assert.deepEqual(applyArchiveOrder(archives, []), archives);
