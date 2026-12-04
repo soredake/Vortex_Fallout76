@@ -21,19 +21,6 @@ dump of commit subjects.
 - Installing a mod no longer ends in an "Invalid event handler" error. The extension
   listened for one of Vortex's events in a way only awaited events allow, so every
   successful install reported an error after it had already finished properly.
-
-### Changed
-
-- A structurally damaged `.ba2` now refuses the install with the file named, instead
-  of installing a mod the game loads nothing from. Archives this extension's reader
-  does not implement — another BA2 version, PlayStation textures, unusual chunk
-  layouts, other texture chunk header sizes — still install and only raise a warning,
-  because the game may read them fine.
-
-## [2.5.0] - 2026-12-04
-
-### Fixed
-
 - Mods that ship a DLL at their root (XSCAL) and were installed before this version
   are switched to the game-folder mod type on the first start after updating. They
   used to deploy into `Data/`, where the game never loads a DLL from; deploy once
@@ -57,6 +44,32 @@ dump of commit subjects.
 - Rewriting `Fallout76Custom.ini` no longer discards the other sections and comments
   in the file, and no longer re-encodes it: the update edits a copy of the original,
   so its BOM and encoding survive.
+
+### Changed
+
+- A structurally damaged `.ba2` now refuses the install with the file named, instead
+  of installing a mod the game loads nothing from. Archives this extension's reader
+  does not implement — another BA2 version, PlayStation textures, unusual chunk
+  layouts, other texture chunk header sizes — still install and only raise a warning,
+  because the game may read them fine.
+- Extension code lives in `lib/` modules behind `index.js` (game detection,
+  installer, archive list, INI handling, settings, migration). Nothing changes in
+  Vortex, but releases now ship the `lib` folder next to `index.js`.
+- A release artifact is only built when the tests pass, and the release notes come
+  from this file instead of being generated from commit subjects.
+- The release is packaged by the same `npm run package` used locally, so a build
+  made for testing in Vortex and the published download contain the same files.
+- Xbox / Game Pass installs are found through their `Content` folder, so mods
+  deploy to the `Data` folder the game actually reads.
+- A mod whose only top-level file is an `.ini` keeps its folder. It used to be
+  flattened into `Data`, which lost the folder the mod expected.
+- The archive list is written in a stable order (by archive name), so which mod
+  wins a file conflict no longer depends on the order mods were enabled.
+- Before the first rewrite the original `Fallout76Custom.ini` is kept as
+  `Fallout76Custom.ini.bak`, and updates go through a temporary file, so a crash
+  cannot leave a half-written INI.
+- Switching to another profile refreshes the archive list even when nothing needs
+  deploying.
 
 ### Added
 
@@ -85,27 +98,6 @@ dump of commit subjects.
   load after all others. It ships with `HUDModLoader.ba2` and `ChatMod.ba2` so
   HUDModLoader stays last and Text Chat still gets the final slot
   ([mod 3144](https://www.nexusmods.com/fallout76/mods/3144)).
-
-### Changed
-
-- Extension code lives in `lib/` modules behind `index.js` (game detection,
-  installer, archive list, INI handling, settings, migration). Nothing changes in
-  Vortex, but releases now ship the `lib` folder next to `index.js`.
-- A release artifact is only built when the tests pass, and the release notes come
-  from this file instead of being generated from commit subjects.
-- The release is packaged by the same `npm run package` used locally, so a build
-  made for testing in Vortex and the published download contain the same files.
-- Xbox / Game Pass installs are found through their `Content` folder, so mods
-  deploy to the `Data` folder the game actually reads.
-- A mod whose only top-level file is an `.ini` keeps its folder. It used to be
-  flattened into `Data`, which lost the folder the mod expected.
-- The archive list is written in a stable order (by archive name), so which mod
-  wins a file conflict no longer depends on the order mods were enabled.
-- Before the first rewrite the original `Fallout76Custom.ini` is kept as
-  `Fallout76Custom.ini.bak`, and updates go through a temporary file, so a crash
-  cannot leave a half-written INI.
-- Switching to another profile refreshes the archive list even when nothing needs
-  deploying.
 
 ## [2.4.0] - 2026-11-15
 
