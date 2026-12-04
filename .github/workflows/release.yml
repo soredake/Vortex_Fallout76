@@ -10,8 +10,9 @@ permissions:
   contents: write
 
 jobs:
-  # A release is the artifact users install, so a red suite or a syntax error has
-  # to stop it here instead of inside someone's Vortex.
+  # A release is the artifact users install, so a red suite, a syntax error or a
+  # vendored bundle that no longer matches its sources has to stop it here instead of
+  # inside someone's Vortex.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -26,6 +27,19 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      # test/ba2.test.js only compares the bundle's recorded input hash with the sources;
+      # rebuilding with the esbuild pinned in package-lock.json is what proves the
+      # committed bytes came from them. Nothing downstream of this job is allowed to
+      # publish a bundle that fails this diff.
+      - name: Install the build toolchain
+        run: npm ci
+
+      - name: Build the vendored bundle
+        run: npm run build:vendor
+
+      - name: The committed bundle matches its sources
+        run: git diff --exit-code lib/vendor
 
   release:
     needs: test
