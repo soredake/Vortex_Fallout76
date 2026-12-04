@@ -11,7 +11,7 @@ const stub = install();
 const { default: main } = require(path.join(__dirname, '..', 'index.js'));
 test.after(() => stub.restore());
 
-test('main registers the game, installer, migration, settings and reducer', () => {
+test('main registers the game, installer, migration, settings and reducer', async () => {
   const { context, calls } = makeContext();
 
   assert.equal(main(context), true);
@@ -26,6 +26,17 @@ test('main registers the game, installer, migration, settings and reducer', () =
 
   assert.equal(calls.installers.length, 1);
   assert.equal(calls.installers[0][0], 'fallout76-installer');
+
+  // The mod type that deploys DLL proxies into the game folder itself.
+  assert.equal(calls.modTypes.length, 1);
+  const [typeId, priority, isSupported, getPath, test, options] = calls.modTypes[0];
+  assert.equal(typeId, 'fallout76-root');
+  assert.equal(typeof priority, 'number');
+  assert.equal(isSupported('fallout76'), true);
+  assert.equal(isSupported('skyrim'), false);
+  assert.equal(typeof getPath, 'function');
+  assert.equal(await test([]), false, 'never claims a mod on its own');
+  assert.equal(options.name, 'Game Folder (DLL)');
 
   assert.equal(calls.migrations.length, 1);
   assert.equal(calls.settings.length, 1);

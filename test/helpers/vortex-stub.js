@@ -70,6 +70,9 @@ function createStubModules() {
       util: {
         getSafe,
         setSafe,
+        // Thrown by installers that refuse an install for a reason the user has
+        // already been told about; Vortex does not show an error report for it.
+        UserCanceled: class UserCanceled extends Error {},
         // Tests that touch the INI override this with a temporary directory.
         getVortexPath: () => 'documents',
         walk: async () => {},

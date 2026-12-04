@@ -36,6 +36,13 @@ dump of commit subjects.
 - Reinstalling a mod that ships `.ini` files now asks once, with an
   **Overwrite .ini's** checkbox that is on by default: continuing puts the mod's
   own files back, unticking it keeps your edits for that install only.
+- Mods that ship a DLL in their archive root (`dxgi.dll`, the XSCAL family) are now
+  installed into the game folder itself instead of `Data/`, where the game could not
+  load them.
+- Installing a mod that would put a DLL under a name another installed mod already
+  uses is refused, with a message naming that mod and what to do: disable it and
+  deploy so the file is removed, then install. Before, the second mod silently
+  replaced the file and the first one stopped working.
 - Each `.ba2` a mod ships is now checked while it is being installed. An archive
   that cannot be read (a renamed BSA, a truncated download, a repack that produced
   a broken file) is named in the log, because the game loads nothing from it even

@@ -6,7 +6,7 @@
 const path = require('path');
 const { selectors, util } = require('vortex-api');
 
-const { GAME_ID, STEAM_APP_ID, TOOLS } = require('./lib/game');
+const { GAME_ID, MOD_TYPE_ROOT, STEAM_APP_ID, TOOLS } = require('./lib/game');
 const { findGame, findExecutable } = require('./lib/discovery');
 const { testForArchives, installAndRegisterArchives } = require('./lib/installer');
 const { keepIniFilesBeforeRemoval, forgetUsedIniFiles } = require('./lib/ini-rescue');
@@ -93,6 +93,17 @@ function main(context) {
     progressDelegate, choices, unattended, archivePath, details, context.api);
 
   context.registerInstaller('fallout76-installer', 25, testForArchives, installMod);
+
+  // DLL proxies and injectors deploy into the game folder itself, next to
+  // Fallout76.exe, instead of Data/. The installer marks a mod that ships a
+  // root-level DLL with this type; `test` never matches on its own, so the type is
+  // only ever assigned explicitly. It is registered here rather than reusing
+  // Vortex's `dinput` type so nothing depends on that extension being enabled.
+  context.registerModType(MOD_TYPE_ROOT, 25, (gameId) => gameId === GAME_ID,
+    (game) => util.getSafe(context.api.store.getState(),
+      ['settings', 'gameMode', 'discovered', game.id, 'path'], undefined),
+    () => Promise.resolve(false),
+    { name: 'Game Folder (DLL)', mergeMods: true });
 
   context.registerMigration((oldVersion) => migrate200(context.api, oldVersion));
 

@@ -15,6 +15,10 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
 - **Archive tracking** — records every `.ba2` a mod ships, so enabling and
   disabling mods actually changes what the game loads, and reads each archive as it
   is installed so a `.ba2` the game would load nothing from is named in the log.
+- **DLL mods** — a mod that ships a DLL in its archive root (`dxgi.dll`, the XSCAL
+  family) is installed into the game folder itself instead of `Data/`. Installing a
+  second mod that would put a different file under the same name is refused with a
+  message naming the mod that owns it, because the game can only load one of them.
 - **INI maintenance** — creates `Fallout76Custom.ini` when missing (including the
   `bInvalidateOlderFiles=1` line mods need) and rewrites `sResourceArchive2List`
   after every profile change and every deployment.
