@@ -7,14 +7,6 @@ dump of commit subjects.
 
 ## [Unreleased]
 
-### Added
-
-- Each `.ba2` a mod ships is now checked while it is being installed. An archive
-  that cannot be read (a renamed BSA, a truncated download, a repack that produced
-  a broken file) is named in the log, because the game loads nothing from it even
-  though it is listed in `sResourceArchive2List`. A broken archive never blocks
-  the install.
-
 ### Fixed
 
 - Upgrading from a pre-2.0.0 install no longer hangs. The migration that records
@@ -39,10 +31,16 @@ dump of commit subjects.
 - Updating a mod no longer overwrites the `.ini` files it ships: the copies you
   have been editing in the game folder are kept, so your changes survive the
   update. The new **Keep .ini changes when a mod is updated** setting (on by
-  default) controls it.
+  default) controls it. The files to keep are read from the mod's own staging
+  folder, so mods installed before this version are covered too.
 - Reinstalling a mod that ships `.ini` files now asks once, with an
   **Overwrite .ini's** checkbox that is on by default: continuing puts the mod's
   own files back, unticking it keeps your edits for that install only.
+- Each `.ba2` a mod ships is now checked while it is being installed. An archive
+  that cannot be read (a renamed BSA, a truncated download, a repack that produced
+  a broken file) is named in the log, because the game loads nothing from it even
+  though it is listed in `sResourceArchive2List`. A broken archive never blocks
+  the install.
 - `mod-order.txt`, next to `Fallout76Custom.ini`, lists the archives that have to
   load after all others. It ships with `HUDModLoader.ba2` and `ChatMod.ba2` so
   HUDModLoader stays last and Text Chat still gets the final slot

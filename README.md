@@ -63,8 +63,8 @@ If you maintain `sResourceArchive2List` by hand alongside mods, turn this off.
 | Enabled | Updating a mod keeps the `.ini` files you already have in the game folder, so your edits survive the update. Reinstalling the mod still restores the files it ships. |
 | Disabled | An update overwrites your `.ini` files with the ones from the archive. |
 
-A mod's `.ini` files are recorded at install time, so a mod installed by an
-earlier version of this extension has its edits kept from its next update on.
+The `.ini` files to keep are read from the mod's own staging folder, so this also
+covers mods installed by earlier versions of this extension.
 Turning the option off is the way to take the mod's own `.ini` files when an
 update changes them.
 

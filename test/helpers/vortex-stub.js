@@ -65,6 +65,7 @@ function createStubModules() {
         copyAsync: (source, target) => nodeFsPromises.copyFile(source, target),
         renameAsync: (source, target) => nodeFsPromises.rename(source, target),
         removeAsync: (target) => nodeFsPromises.rm(target, { force: true }),
+        readdirAsync: (target, options) => nodeFsPromises.readdir(target, options),
       },
       util: {
         getSafe,
@@ -80,6 +81,9 @@ function createStubModules() {
         activeProfileId: () => undefined,
         activeGameId: () => undefined,
         installPath: () => '',
+        // Staging root of a game; tests put it in state.settings.mods.installPath.
+        installPathForGame: (state, gameId) =>
+          getSafe(state, ['settings', 'mods', 'installPath', gameId], undefined),
       },
       log: () => {},
       Toggle: () => null,

@@ -11,13 +11,14 @@ const { install } = require('./helpers/vortex-stub');
 const stub = install();
 const { classifyInstall, installAndRegisterArchives } =
   require(path.join(__dirname, '..', 'lib', 'installer.js'));
-const { keepIniFilesBeforeRemoval, forgetInstalledIniFiles, rescuePath } =
+const { keepIniFilesBeforeRemoval, forgetUsedIniFiles, rescuePath } =
   require(path.join(__dirname, '..', 'lib', 'ini-rescue.js'));
 test.after(() => stub.restore());
 
 let tempRoot;
 let gamePath;
 let extractPath;
+let stagingRoot;
 
 test.beforeEach(() => {
   tempRoot = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-mod-ini-'));
@@ -25,6 +26,7 @@ test.beforeEach(() => {
   stub.modules['vortex-api'].util.getVortexPath = () => tempRoot;
   gamePath = path.join(tempRoot, 'game');
   extractPath = path.join(tempRoot, 'extract');
+  stagingRoot = path.join(tempRoot, 'staging');
   nodeFs.mkdirSync(path.join(gamePath, 'Data'), { recursive: true });
   nodeFs.mkdirSync(extractPath, { recursive: true });
 });
@@ -57,6 +59,14 @@ function removeDeployed(destination) {
   nodeFs.rmSync(path.join(gamePath, 'Data', destination), { force: true });
 }
 
+// The mod's staging folder, which is what Vortex deletes after the removal and what
+// the rescue reads the list of .ini files from.
+function seedStaged(destination) {
+  const target = path.join(stagingRoot, 'mod1', destination);
+  nodeFs.mkdirSync(path.dirname(target), { recursive: true });
+  nodeFs.writeFileSync(target, 'as shipped by the mod\r\n');
+}
+
 // A download record as Vortex stores one: Nexus ids under `modInfo.nexus.ids`
 // (that is where queryDLInfo writes them), the hash once the download is finalized
 // and the file name on the record itself.
@@ -73,6 +83,7 @@ function makeState({ mods = {}, downloads = {}, keepIniOnUpdate = true } = {}) {
   return {
     settings: {
       fallout76: { keepIniOnUpdate },
+      mods: { installPath: { fallout76: stagingRoot } },
       gameMode: { discovered: { fallout76: { path: gamePath } } },
     },
     persistent: {
@@ -102,7 +113,7 @@ function makeApi(state, { dialogAnswer } = {}) {
 function updateState({ keepIniOnUpdate = true, downloads } = {}) {
   return makeState({
     keepIniOnUpdate,
-    mods: { mod1: { attributes: { fileId: 10, iniFiles: ['config.ini'] } } },
+    mods: { mod1: { installationPath: 'mod1' } },
     downloads: downloads || {
       'archive-2': nexusDownload({ fileId: 11, md5: 'md5-new', name: 'Mod-1-11-1700000000.7z' }),
     },
@@ -116,7 +127,6 @@ const UPDATE_DETAILS = {
     fileMD5: 'md5-old',
     fileName: 'Mod-1-10-1600000000.7z',
     name: 'My Mod',
-    iniFiles: ['config.ini'],
   },
 };
 
@@ -128,7 +138,6 @@ const REINSTALL_DETAILS = {
     fileMD5: 'md5-new',
     fileName: 'Mod-1-11-1700000000.7z',
     name: 'My Mod',
-    iniFiles: ['config.ini'],
   },
 };
 
@@ -317,15 +326,14 @@ test('a fresh install writes the archive .ini even when one exists', async () =>
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
 });
 
-test('the installer records the mod .ini files for a later update', async () => {
+test('the installer records archives but keeps no .ini list of its own', async () => {
   seedExtract({ 'Mod.ba2': '', 'config.ini': 'a=1\r\n', 'Data/sub/other.ini': 'b=2\r\n' });
 
   const result = await runInstall(makeState(), undefined,
     { files: ['Mod.ba2', 'config.ini', 'Data/sub/other.ini'] });
 
-  const attribute = result.instructions
-    .find((instruction) => instruction.type === 'attribute' && instruction.key === 'iniFiles');
-  assert.deepEqual(attribute.value, ['config.ini', 'sub/other.ini']);
+  const attributes = result.instructions.filter((instruction) => instruction.type === 'attribute');
+  assert.deepEqual(attributes, [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] }]);
 });
 
 test('non-.ini files are never touched', async () => {
@@ -339,6 +347,7 @@ test('non-.ini files are never touched', async () => {
 
 test('the replace flow restores the .ini rescued before the old mod was removed', async () => {
   const state = updateState();
+  seedStaged('config.ini');
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
   // Vortex undeploys the old mod (deleting Data/config.ini) before it installs.
@@ -355,12 +364,29 @@ test('the replace flow restores the .ini rescued before the old mod was removed'
   // and until it does it is the only copy of the user's edits.
   assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
 
-  await forgetInstalledIniFiles();
+  await forgetUsedIniFiles('archive-2');
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
+});
+
+test('the staging folder is walked for nested .ini files', async () => {
+  const state = updateState();
+  seedStaged('config.ini');
+  seedStaged('sub/other.ini');
+  seedStaged('sub/readme.txt');
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  seedDeployed('sub/other.ini', 'also-edited\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+
+  assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
+  assert.equal(nodeFs.readFileSync(rescuePath('sub/other.ini'), 'utf8'), 'also-edited\r\n');
+  assert.equal(nodeFs.existsSync(rescuePath('sub/readme.txt')), false);
 });
 
 test('unticking the checkbox also restores the .ini rescued before removal', async () => {
   const state = updateState();
+  seedStaged('config.ini');
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
@@ -373,12 +399,13 @@ test('unticking the checkbox also restores the .ini rescued before removal', asy
 
   assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
 
-  await forgetInstalledIniFiles();
+  await forgetUsedIniFiles('archive-2');
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
 test('a successful reinstall drops the rescued copy it did not restore', async () => {
   const state = updateState();
+  seedStaged('config.ini');
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
@@ -392,12 +419,13 @@ test('a successful reinstall drops the rescued copy it did not restore', async (
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), true, 'kept until the install succeeds');
 
-  await forgetInstalledIniFiles();
+  await forgetUsedIniFiles('archive-2');
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
 test('a failed install leaves the kept .ini copy in place', async () => {
   const state = updateState();
+  seedStaged('config.ini');
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
@@ -412,6 +440,25 @@ test('a failed install leaves the kept .ini copy in place', async () => {
   assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
 });
 
+test('a .ini that could not be written into the install keeps its copy', async () => {
+  const state = updateState();
+  seedStaged('config.ini');
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+  removeDeployed('config.ini');
+
+  // An extracted entry that cannot be written (here: it is a directory) makes the
+  // install deploy the mod's own .ini, so the copy must survive the successful
+  // install that follows.
+  nodeFs.mkdirSync(path.join(extractPath, 'config.ini'), { recursive: true });
+  await runInstall(state, UPDATE_DETAILS);
+
+  await forgetUsedIniFiles('archive-2');
+  assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
+});
+
 test('finishing an install only drops the copies that install used', async () => {
   seedExtract({ 'config.ini': 'from=archive\r\n' });
   nodeFs.mkdirSync(path.dirname(rescuePath('other.ini')), { recursive: true });
@@ -420,7 +467,7 @@ test('finishing an install only drops the copies that install used', async () =>
 
   // A fresh install of a mod that ships config.ini: it accounts for that file only.
   await runInstall(makeState(), undefined);
-  await forgetInstalledIniFiles();
+  await forgetUsedIniFiles(undefined);
 
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
   assert.equal(nodeFs.existsSync(rescuePath('other.ini')), true);
@@ -428,6 +475,7 @@ test('finishing an install only drops the copies that install used', async () =>
 
 test('an uninstall keeps nothing', async () => {
   const state = updateState();
+  seedStaged('config.ini');
   seedDeployed('config.ini', 'edited=by-user\r\n');
 
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
@@ -436,27 +484,43 @@ test('an uninstall keeps nothing', async () => {
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
-test('removal handling ignores other games, missing files and missing attributes', async () => {
+test('removal handling ignores other games, undeployed files and unknown mods', async () => {
   const state = updateState();
+  seedStaged('config.ini');
 
   await keepIniFilesBeforeRemoval(makeApi(state), 'skyrim', ['mod1'],
     { willBeReplaced: true });
   // The mod ships an .ini that is not deployed (disabled mod, manual deletion).
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
     { willBeReplaced: true });
-  // A mod installed before this extension recorded .ini files.
+  // A mod id that is not in the state has no staging folder to walk.
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['unknown'],
     { willBeReplaced: true });
 
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
 });
 
-test('an unreadable game path does not break the removal', async () => {
-  const state = makeState({
-    mods: { mod1: { attributes: { iniFiles: ['config.ini'] } } },
-  });
-  state.settings.gameMode.discovered.fallout76.path = undefined;
+test('a missing staging folder keeps nothing and does not throw', async () => {
+  const state = updateState();
+  seedDeployed('config.ini', 'edited=by-user\r\n');
 
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+
+  assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
+});
+
+test('an unknown staging path or game path does not break the removal', async () => {
+  const state = updateState();
+  seedStaged('config.ini');
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+
+  const noStaging = updateState();
+  delete noStaging.settings.mods;
+  await keepIniFilesBeforeRemoval(makeApi(noStaging), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+
+  state.settings.gameMode.discovered.fallout76.path = undefined;
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
     { willBeReplaced: true });
 
