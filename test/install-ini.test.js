@@ -59,6 +59,18 @@ function removeDeployed(destination) {
   nodeFs.rmSync(path.join(gamePath, 'Data', destination), { force: true });
 }
 
+// A file the mod deployed into the game folder itself, the way a DLL mod (XSCAL)
+// puts `dxgi.dll` and `xscal.ini` next to the executable.
+function seedGameFile(file, content) {
+  const target = path.join(gamePath, file);
+  nodeFs.mkdirSync(path.dirname(target), { recursive: true });
+  nodeFs.writeFileSync(target, content);
+}
+
+function removeGameFile(file) {
+  nodeFs.rmSync(path.join(gamePath, file), { force: true });
+}
+
 // The mod's staging folder, which is what Vortex deletes after the removal and what
 // the rescue reads the list of .ini files from.
 function seedStaged(destination) {
@@ -366,6 +378,75 @@ test('the replace flow restores the .ini rescued before the old mod was removed'
 
   await forgetUsedIniFiles('archive-2');
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
+});
+
+test('the rescue reads a root mod .ini from the game folder, not Data', async () => {
+  const state = makeState({
+    mods: { mod1: { installationPath: 'mod1', type: 'fallout76-root' } },
+  });
+  seedStaged('xscal.ini');
+  seedGameFile('xscal.ini', 'edited=by-user\r\n');
+  // Left behind by an install from before the mod had a type: not where it deploys,
+  // so reading it would save the wrong file.
+  seedDeployed('xscal.ini', 'stale-copy\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+
+  assert.equal(nodeFs.readFileSync(rescuePath('xscal.ini', true), 'utf8'),
+    'edited=by-user\r\n');
+  assert.equal(nodeFs.existsSync(rescuePath('xscal.ini')), false,
+    'a root mod copy is not filed where a Data mod copy goes');
+});
+
+test('updating a root mod keeps the .ini it deployed into the game folder', async () => {
+  const state = makeState({
+    mods: { mod1: { installationPath: 'mod1', type: 'fallout76-root' } },
+    downloads: {
+      'archive-2': nexusDownload({ fileId: 11, md5: 'md5-new', name: 'XSCAL-1-11.7z' }),
+    },
+  });
+  seedStaged('dxgi.dll');
+  seedStaged('xscal.ini');
+  seedGameFile('dxgi.dll', 'dll-bytes');
+  seedGameFile('xscal.ini', 'edited=by-user\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+  // Vortex undeploys the old mod before it installs the new archive.
+  removeGameFile('dxgi.dll');
+  removeGameFile('xscal.ini');
+
+  seedExtract({ 'dxgi.dll': 'dll-bytes', 'xscal.ini': 'from=archive\r\n' });
+  const details = { ...UPDATE_DETAILS, previousStagingFolder: path.join(stagingRoot, 'mod1') };
+  const result = await runInstall(state, details, { files: ['dxgi.dll', 'xscal.ini'] });
+
+  assert.equal(extracted('xscal.ini'), 'edited=by-user\r\n');
+  assert.deepEqual(result.instructions[0], { type: 'setmodtype', value: 'fallout76-root' });
+  assert.equal(nodeFs.readFileSync(rescuePath('xscal.ini', true), 'utf8'),
+    'edited=by-user\r\n');
+
+  await forgetUsedIniFiles('archive-2');
+  assert.equal(nodeFs.existsSync(rescuePath('xscal.ini', true)), false);
+});
+
+test('a root mod that stops shipping its DLL still keeps its .ini from the game folder', async () => {
+  const state = makeState({
+    mods: { mod1: { installationPath: 'mod1', type: 'fallout76-root' } },
+    downloads: {
+      'archive-2': nexusDownload({ fileId: 11, md5: 'md5-new', name: 'XSCAL-1-11.7z' }),
+    },
+  });
+  seedStaged('xscal.ini');
+  // Nothing is rescued here: the deployed file is read directly, as the variant
+  // flow does, and the type still says the mod deploys into the game folder.
+  seedGameFile('xscal.ini', 'edited=by-user\r\n');
+  seedExtract({ 'xscal.ini': 'from=archive\r\n' });
+
+  const details = { ...UPDATE_DETAILS, previousStagingFolder: path.join(stagingRoot, 'mod1') };
+  await runInstall(state, details, { files: ['xscal.ini'] });
+
+  assert.equal(extracted('xscal.ini'), 'edited=by-user\r\n');
 });
 
 test('the staging folder is walked for nested .ini files', async () => {

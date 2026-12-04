@@ -9,6 +9,9 @@ dump of commit subjects.
 
 ### Fixed
 
+- Updating a mod that deploys into the game folder itself (XSCAL and other DLL
+  mods) no longer loses your edited `xscal.ini`: the `.ini` preservation looked for
+  that file under `Data/`, where the mod never put it.
 - Upgrading from a pre-2.0.0 install no longer hangs. The migration that records
   each mod's `.ba2` files never finished, so an older install could stall on the
   first start after updating.
