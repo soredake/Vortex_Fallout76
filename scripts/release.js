@@ -198,7 +198,11 @@ async function main() {
   console.log(`\nrelease: published ${url}`);
 }
 
-main().catch((err) => {
-  console.error(`\nrelease: ${err.message}`);
-  process.exit(1);
-});
+module.exports = { changelogWithRelease, isNewer };
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(`\nrelease: ${err.message}`);
+    process.exit(1);
+  });
+}
