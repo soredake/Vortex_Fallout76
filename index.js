@@ -4,7 +4,7 @@
 // ./lib so it can be required (and tested) outside Vortex's Electron runtime.
 
 const path = require('path');
-const { selectors, util } = require('vortex-api');
+const { log, selectors, util } = require('vortex-api');
 
 const { GAME_ID, MOD_TYPE_ROOT, STEAM_APP_ID, TOOLS } = require('./lib/game');
 const { findGame, findExecutable } = require('./lib/discovery');
@@ -165,9 +165,17 @@ function main(context) {
 
     // The copies that install used are dropped only once Vortex reports success: a
     // failed install leaves the old mod removed, so they are all that is left.
-    context.api.onAsync('did-install-mod', (gameId, archiveId) => {
-      if (gameId !== GAME_ID) return undefined;
-      return forgetUsedIniFiles(archiveId);
+    //
+    // `did-install-mod` is emitted with `events.emit`, not `emitAndAwait`, so this has
+    // to be a plain listener. An `onAsync` handler for a plain event makes Vortex show
+    // an "Invalid event handler" error every time it fires (including after every
+    // successful install), because the arguments do not end in the marker
+    // `emitAndAwait` appends. Nothing waits for the result anyway.
+    context.api.events.on('did-install-mod', (gameId, archiveId) => {
+      if (gameId !== GAME_ID) return;
+      forgetUsedIniFiles(archiveId).catch((err) => {
+        log('warn', 'Could not drop the kept .ini copies of a finished install', err);
+      });
     });
   });
 

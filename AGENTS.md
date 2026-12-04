@@ -116,6 +116,11 @@ never by stubbing them per file.
   sizes) is one warning per install instead (stable id, mod and file names) and installs
   anyway, because the game may read it fine. An error the classification does not
   recognise is a warning too, never a refusal.
+- Register a listener with `onAsync` only for the events Vortex emits through
+  `emitAndAwait` (`will-remove-mods`, `did-deploy`). A plain `events.emit` event
+  (`did-install-mod`, `gamemode-activated`, `profile-did-change`) goes on `events.on`:
+  registered the other way it makes Vortex raise an "Invalid event handler" error every
+  time it fires. (why: [invariants](docs/invariants.md#events-are-not-all-awaited))
 - Log caught operational errors with Vortex's `log`, and also notify when the user can act
   on the failure (an unreadable or unwritable INI): a log-only failure looks identical to
   a broken mod.

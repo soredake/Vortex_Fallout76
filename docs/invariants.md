@@ -37,6 +37,23 @@ Copies are absolute paths tagged with the install's `archiveId` and dropped on
 must never lose the user's last copy, so the installer itself never deletes them. A
 destination whose copy could not be written into the install is not recorded at all.
 
+## Events are not all awaited
+
+`emitAndAwait` appends a tagged `enqueue` function to the emitter's arguments and the
+`onAsync` wrapper looks for it: when the event was emitted with a plain
+`api.events.emit(...)`, the listener still runs but Vortex shows an "Invalid event
+handler" error (`ExtensionManager.onAsync`). `did-install-mod` is emitted that way, at
+three call sites in `InstallManager`, so registering its listener with `onAsync` ended
+every successful install in an error dialog — the install itself had completed and the
+mod was installed, which is why it looked unrelated to the mod and repeated for every
+install.
+
+Only `will-remove-mods` and `did-deploy` go through `emitAndAwait`, and they are the
+only listeners registered with `onAsync`; `gamemode-activated`, `profile-did-change`
+and `did-install-mod` use `events.on`. The listener that drops the kept `.ini` copies
+is fire-and-forget because nothing waits for it, which costs nothing: the copies are a
+safety net, and leaving one behind is harmless.
+
 ## Update vs reinstall
 
 Both take the same install path; the difference is what the user expects. A reinstall

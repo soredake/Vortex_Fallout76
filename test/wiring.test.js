@@ -56,7 +56,14 @@ test('once() subscribes to the events that keep the archive list fresh', async (
   assert.equal(typeof calls.events['profile-did-change'], 'function');
   assert.equal(typeof calls.asyncHandlers['did-deploy'], 'function');
   assert.equal(typeof calls.asyncHandlers['will-remove-mods'], 'function');
-  assert.equal(typeof calls.asyncHandlers['did-install-mod'], 'function');
+  // Vortex emits `did-install-mod` with `events.emit`, not `emitAndAwait`; an onAsync
+  // listener for it makes Vortex show "Invalid event handler" after every install.
+  assert.equal(typeof calls.events['did-install-mod'], 'function');
+  assert.equal(calls.asyncHandlers['did-install-mod'], undefined);
+
+  // Fire-and-forget, so it must not return a promise whose result anyone would await.
+  assert.equal(calls.events['did-install-mod']('skyrim', 'archive-1'), undefined);
+  assert.equal(calls.events['did-install-mod']('fallout76', 'archive-1'), undefined);
 
   // emitAndAwait only waits for what the listener returns, so the rescue handler
   // has to hand back a promise: registration alone does not make it awaited.
