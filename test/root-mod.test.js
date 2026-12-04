@@ -32,11 +32,25 @@ test.afterEach(() => {
   nodeFs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
+// A minimal but readable GNRL archive (header only, no files). The .ba2 fixtures are
+// real archives so the "unreadable archive" warning stays out of tests that are
+// about something else.
+function writeEmptyArchive(file) {
+  const header = Buffer.alloc(24);
+  header.write('BTDX', 0, 'latin1');
+  header.writeUInt32LE(1, 4);
+  header.write('GNRL', 8, 'latin1');
+  header.writeUInt32LE(0, 12);
+  header.writeBigUInt64LE(24n, 16);
+  nodeFs.writeFileSync(file, header);
+}
+
 function seedExtract(files) {
   for (const file of files) {
     const target = path.join(extractPath, file);
     nodeFs.mkdirSync(path.dirname(target), { recursive: true });
-    nodeFs.writeFileSync(target, 'x');
+    if (path.extname(file).toLowerCase() === '.ba2') writeEmptyArchive(target);
+    else nodeFs.writeFileSync(target, 'x');
   }
 }
 

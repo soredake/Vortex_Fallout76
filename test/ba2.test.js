@@ -162,6 +162,7 @@ test('an unreadable .ba2 does not fail the install', async () => {
   nodeFs.mkdirSync(extractPath, { recursive: true });
   nodeFs.writeFileSync(path.join(extractPath, 'Broken.ba2'), Buffer.alloc(64, 0));
 
+  const notifications = [];
   const api = {
     store: {
       getState: () => ({
@@ -172,6 +173,7 @@ test('an unreadable .ba2 does not fail the install', async () => {
         persistent: { mods: { fallout76: {} }, downloads: { files: {} } },
       }),
     },
+    sendNotification: (notification) => notifications.push(notification),
   };
 
   const result = await installAndRegisterArchives(['Broken.ba2'], extractPath, 'fallout76',
@@ -181,6 +183,75 @@ test('an unreadable .ba2 does not fail the install', async () => {
     { type: 'attribute', key: 'ba2archives', value: ['Broken.ba2'] });
   assert.deepEqual(result.instructions[1],
     { type: 'copy', source: 'Broken.ba2', destination: 'Broken.ba2' });
+
+  // The install went through, but the user has to learn that the archive is dead.
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].type, 'warning');
+  assert.match(notifications[0].message, /Broken\.ba2/);
+});
+
+test('one notification names the mod and every unreadable archive', async () => {
+  const gamePath = path.join(tempRoot, 'game');
+  const extractPath = path.join(tempRoot, 'extract-many');
+  nodeFs.mkdirSync(path.join(gamePath, 'Data'), { recursive: true });
+  nodeFs.mkdirSync(extractPath, { recursive: true });
+  nodeFs.writeFileSync(path.join(extractPath, 'One.ba2'), Buffer.alloc(64, 0));
+  nodeFs.writeFileSync(path.join(extractPath, 'Two.ba2'), Buffer.alloc(32, 0));
+  writeGnrlArchive(path.join(extractPath, 'Good.ba2'),
+    [{ path: 'interface/main.swf', data: Buffer.from('swf') }]);
+
+  const notifications = [];
+  const state = {
+    settings: {
+      fallout76: {},
+      gameMode: { discovered: { fallout76: { path: gamePath } } },
+    },
+    persistent: {
+      mods: { fallout76: {} },
+      // Where Vortex keeps the Nexus mod name for an archive being installed.
+      downloads: { files: { 'archive-9': { modInfo: { name: 'Broken Mod' } } } },
+    },
+  };
+  const api = {
+    store: { getState: () => state },
+    sendNotification: (notification) => notifications.push(notification),
+  };
+
+  await installAndRegisterArchives(['One.ba2', 'Two.ba2', 'Good.ba2'], extractPath,
+    'fallout76', undefined, undefined, false, 'C:/downloads/Broken-9.7z',
+    { archiveId: 'archive-9' }, api);
+
+  assert.equal(notifications.length, 1, 'one notification per install, not per archive');
+  assert.match(notifications[0].message, /^Broken Mod: One\.ba2, Two\.ba2\./);
+  assert.doesNotMatch(notifications[0].message, /Good\.ba2/);
+});
+
+test('a readable archive raises no notification', async () => {
+  const gamePath = path.join(tempRoot, 'game');
+  const extractPath = path.join(tempRoot, 'extract-ok');
+  nodeFs.mkdirSync(path.join(gamePath, 'Data'), { recursive: true });
+  nodeFs.mkdirSync(extractPath, { recursive: true });
+  writeGnrlArchive(path.join(extractPath, 'Fine.ba2'),
+    [{ path: 'interface/main.swf', data: Buffer.from('swf') }]);
+
+  const notifications = [];
+  const api = {
+    store: {
+      getState: () => ({
+        settings: {
+          fallout76: {},
+          gameMode: { discovered: { fallout76: { path: gamePath } } },
+        },
+        persistent: { mods: { fallout76: {} }, downloads: { files: {} } },
+      }),
+    },
+    sendNotification: (notification) => notifications.push(notification),
+  };
+
+  await installAndRegisterArchives(['Fine.ba2'], extractPath, 'fallout76',
+    undefined, undefined, false, 'C:/downloads/Fine.7z', undefined, api);
+
+  assert.deepEqual(notifications, []);
 });
 
 test('the committed bundle matches the vendored source', () => {

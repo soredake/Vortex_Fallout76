@@ -48,9 +48,10 @@ dump of commit subjects.
   replaced the file and the first one stopped working.
 - Each `.ba2` a mod ships is now checked while it is being installed. An archive
   that cannot be read (a renamed BSA, a truncated download, a repack that produced
-  a broken file) is named in the log, because the game loads nothing from it even
-  though it is listed in `sResourceArchive2List`. A broken archive never blocks
-  the install.
+  a broken file) now raises a warning naming the mod and the file, because the game
+  loads nothing from it even though it is listed in `sResourceArchive2List`. One
+  notification per install covers every such archive, and the log keeps the detail.
+  A broken archive never blocks the install.
 - `mod-order.txt`, next to `Fallout76Custom.ini`, lists the archives that have to
   load after all others. It ships with `HUDModLoader.ba2` and `ChatMod.ba2` so
   HUDModLoader stays last and Text Chat still gets the final slot
