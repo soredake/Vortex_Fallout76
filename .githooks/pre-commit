@@ -1,0 +1,5 @@
+#!/bin/sh
+# Pre-commit: run the release gates locally before anything reaches CI.
+npm test
+npm run build:vendor
+git diff --exit-code -- lib/vendor
