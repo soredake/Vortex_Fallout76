@@ -77,6 +77,39 @@ function writeGnrlArchive(file, files) {
   return file;
 }
 
+/** Applies a change to an archive the helpers wrote, and returns its path. */
+function patched(file, change) {
+  const buffer = nodeFs.readFileSync(file);
+  change(buffer);
+  nodeFs.writeFileSync(file, buffer);
+  return file;
+}
+
+/**
+ * Writes a DX10 archive header and one texture record whose chunk header size is not
+ * the 24 bytes this reader implements. The record is rejected before its chunk records
+ * are read, so only the fixed 24 byte part has to be there.
+ */
+function writeDx10Archive(file) {
+  const record = Buffer.alloc(24);
+  record.write('dds\0', 4, 4, 'latin1');
+  record.writeUInt8(1, 13); // chunk count
+  record.writeUInt16LE(0x20, 14); // chunk header size: not implemented
+  record.writeUInt16LE(4, 16); // height
+  record.writeUInt16LE(4, 18); // width
+  record.writeUInt8(1, 20); // mip count
+
+  const header = Buffer.alloc(24);
+  header.write('BTDX', 0, 'latin1');
+  header.writeUInt32LE(1, 4);
+  header.write('DX10', 8, 'latin1');
+  header.writeUInt32LE(1, 12);
+  header.writeBigUInt64LE(0n, 16); // no name table
+
+  nodeFs.writeFileSync(file, Buffer.concat([header, record]));
+  return file;
+}
+
 function fixture(name) {
   return writeGnrlArchive(path.join(tempRoot, name), [
     { path: 'interface/main.swf', data: Buffer.from('swf') },
@@ -111,6 +144,7 @@ test('a file that is not a BA2 is reported instead of thrown', () => {
   const described = describeArchive(bogus);
 
   assert.equal(described.ok, false);
+  assert.equal(described.problem, 'broken');
   assert.match(described.error, /not a BA2 archive/);
 });
 
@@ -121,6 +155,7 @@ test('a truncated file is reported instead of thrown', () => {
   const described = describeArchive(short);
 
   assert.equal(described.ok, false);
+  assert.equal(described.problem, 'broken');
   assert.match(described.error, /too small/);
 });
 
@@ -129,6 +164,31 @@ test('a missing archive is reported instead of thrown', () => {
 
   assert.equal(described.ok, false);
   assert.equal(described.available, true);
+  // Not even opened, so nothing is known about its bytes: never a reason to refuse.
+  assert.equal(described.problem, 'unknown');
+});
+
+test('a layout the reader does not implement is a limit, not damage', () => {
+  // Every one of these is a working archive this reader stops on. The game may still
+  // load them, so none of them may refuse an install.
+  const version = patched(writeGnrlArchive(path.join(tempRoot, 'v99.ba2'),
+    [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+    (buffer) => buffer.writeUInt32LE(99, 4));
+  assert.equal(describeArchive(version).problem, 'limit');
+
+  const playstation = patched(writeGnrlArchive(path.join(tempRoot, 'ps.ba2'),
+    [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+    (buffer) => buffer.write('GNMF', 8, 'latin1'));
+  assert.equal(describeArchive(playstation).problem, 'limit');
+
+  // Two chunks in one record is a GNRL layout the reader does not implement.
+  const chunks = patched(writeGnrlArchive(path.join(tempRoot, 'chunks.ba2'),
+    [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+    (buffer) => buffer.writeUInt8(2, 24 + 13));
+  assert.equal(describeArchive(chunks).problem, 'limit');
+
+  assert.equal(describeArchive(writeDx10Archive(path.join(tempRoot, 'texture.ba2'))).problem,
+    'limit');
 });
 
 test('inspectArchives reports every archive it is given', () => {
@@ -154,40 +214,77 @@ test('reading archives does not need any to be present', () => {
   assert.deepEqual(inspectArchives(undefined), []);
 });
 
-test('an unreadable .ba2 does not fail the install', async () => {
-  const gamePath = path.join(tempRoot, 'game');
-  nodeFs.mkdirSync(path.join(gamePath, 'Data'), { recursive: true });
-
-  const extractPath = path.join(tempRoot, 'extract');
-  nodeFs.mkdirSync(extractPath, { recursive: true });
-  nodeFs.writeFileSync(path.join(extractPath, 'Broken.ba2'), Buffer.alloc(64, 0));
-
+/** An extension API for an install, recording the notifications it sends. */
+function makeInstallApi(gamePath) {
   const notifications = [];
-  const api = {
-    store: {
-      getState: () => ({
-        settings: {
-          fallout76: {},
-          gameMode: { discovered: { fallout76: { path: gamePath } } },
-        },
-        persistent: { mods: { fallout76: {} }, downloads: { files: {} } },
-      }),
-    },
-    sendNotification: (notification) => notifications.push(notification),
-  };
 
-  const result = await installAndRegisterArchives(['Broken.ba2'], extractPath, 'fallout76',
-    undefined, undefined, false, 'C:/downloads/Broken.7z', undefined, api);
+  return {
+    notifications,
+    api: {
+      store: {
+        getState: () => ({
+          settings: {
+            fallout76: {},
+            gameMode: { discovered: { fallout76: { path: gamePath } } },
+          },
+          persistent: { mods: { fallout76: {} }, downloads: { files: {} } },
+        }),
+      },
+      sendNotification: (notification) => notifications.push(notification),
+    },
+  };
+}
+
+/** A directory pair for an install that needs no game files. */
+function installDirs(name) {
+  const gamePath = path.join(tempRoot, 'game');
+  const extractPath = path.join(tempRoot, name);
+  nodeFs.mkdirSync(path.join(gamePath, 'Data'), { recursive: true });
+  nodeFs.mkdirSync(extractPath, { recursive: true });
+  return { gamePath, extractPath };
+}
+
+test('a damaged .ba2 refuses the install and names the archive', async () => {
+  const { gamePath, extractPath } = installDirs('extract-broken');
+
+  // A header promising two records, in a file that stops after the header.
+  const broken = Buffer.alloc(24);
+  broken.write('BTDX', 0, 'latin1');
+  broken.writeUInt32LE(1, 4);
+  broken.write('GNRL', 8, 'latin1');
+  broken.writeUInt32LE(2, 12);
+  broken.writeBigUInt64LE(24n, 16);
+  nodeFs.writeFileSync(path.join(extractPath, 'Broken.ba2'), broken);
+
+  const { api, notifications } = makeInstallApi(gamePath);
+
+  await assert.rejects(
+    installAndRegisterArchives(['Broken.ba2'], extractPath, 'fallout76', undefined,
+      undefined, false, 'C:/downloads/Broken.7z', undefined, api),
+    (err) => err.constructor.name === 'UserCanceled');
+
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].type, 'error');
+  assert.match(notifications[0].message, /Broken\.ba2/);
+});
+
+test('an archive in a layout the reader does not implement still installs', async () => {
+  const { gamePath, extractPath } = installDirs('extract-unusual');
+  const unusual = writeGnrlArchive(path.join(extractPath, 'Uncommon.ba2'),
+    [{ path: 'interface/a.swf', data: Buffer.from('swf') }]);
+  // Two chunks in one record: not damaged, just not implemented here.
+  patched(unusual, (buffer) => buffer.writeUInt8(2, 24 + 13));
+
+  const { api, notifications } = makeInstallApi(gamePath);
+
+  const result = await installAndRegisterArchives(['Uncommon.ba2'], extractPath, 'fallout76',
+    undefined, undefined, false, 'C:/downloads/Uncommon.7z', undefined, api);
 
   assert.deepEqual(result.instructions[0],
-    { type: 'attribute', key: 'ba2archives', value: ['Broken.ba2'] });
-  assert.deepEqual(result.instructions[1],
-    { type: 'copy', source: 'Broken.ba2', destination: 'Broken.ba2' });
-
-  // The install went through, but the user has to learn that the archive is dead.
+    { type: 'attribute', key: 'ba2archives', value: ['Uncommon.ba2'] });
   assert.equal(notifications.length, 1);
   assert.equal(notifications[0].type, 'warning');
-  assert.match(notifications[0].message, /Broken\.ba2/);
+  assert.match(notifications[0].message, /Uncommon\.ba2/);
 });
 
 test('one notification names the mod and every unreadable archive', async () => {
@@ -195,8 +292,13 @@ test('one notification names the mod and every unreadable archive', async () => 
   const extractPath = path.join(tempRoot, 'extract-many');
   nodeFs.mkdirSync(path.join(gamePath, 'Data'), { recursive: true });
   nodeFs.mkdirSync(extractPath, { recursive: true });
-  nodeFs.writeFileSync(path.join(extractPath, 'One.ba2'), Buffer.alloc(64, 0));
-  nodeFs.writeFileSync(path.join(extractPath, 'Two.ba2'), Buffer.alloc(32, 0));
+  // Unreadable here but not damaged: an unsupported version and PlayStation textures.
+  patched(writeGnrlArchive(path.join(extractPath, 'One.ba2'),
+    [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+    (buffer) => buffer.writeUInt32LE(99, 4));
+  patched(writeGnrlArchive(path.join(extractPath, 'Two.ba2'),
+    [{ path: 'interface/b.swf', data: Buffer.from('swf') }]),
+    (buffer) => buffer.write('GNMF', 8, 'latin1'));
   writeGnrlArchive(path.join(extractPath, 'Good.ba2'),
     [{ path: 'interface/main.swf', data: Buffer.from('swf') }]);
 

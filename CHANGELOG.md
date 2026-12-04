@@ -13,6 +13,14 @@ dump of commit subjects.
   `sResourceArchive2List` instead of only the file name, which the game would not
   find, and the install says that an archive in a subfolder may not load.
 
+### Changed
+
+- A structurally damaged `.ba2` now refuses the install with the file named, instead
+  of installing a mod the game loads nothing from. Archives this extension's reader
+  does not implement — another BA2 version, PlayStation textures, unusual chunk
+  layouts, other texture chunk header sizes — still install and only raise a warning,
+  because the game may read them fine.
+
 ## [2.5.0] - 2026-12-04
 
 ### Fixed

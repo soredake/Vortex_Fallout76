@@ -13,8 +13,9 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
   (`ModName/ModName.ba2`), while keeping functional folders such as
   `XSCAL/Plugins`.
 - **Archive tracking** — records every `.ba2` a mod ships, so enabling and
-  disabling mods actually changes what the game loads, and reads each archive as it
-  is installed so a `.ba2` the game would load nothing from is named in the log.
+  disabling mods actually changes what the game loads. Each archive is read while it
+  is installed: a damaged one refuses the install with the file named, and one in a
+  layout the reader does not implement is only reported and installed anyway.
 - **DLL mods** — a mod that ships a DLL in its archive root (`dxgi.dll`, the XSCAL
   family) is installed into the game folder itself instead of `Data/`. Installing a
   second mod that would put a different file under the same name is refused with a

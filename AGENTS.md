@@ -43,7 +43,8 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   user's `.ini` files on update or reinstall.
 - `lib/root-mod.js`: recognises mods that ship a root DLL and finds the DLLs an install
   would overwrite.
-- `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader. Reporting only.
+- `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader and classifies a
+  failure as damage or as a limitation of the reader (see the rule below).
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files before Vortex undeploys it.
 - `lib/custom-ini.js`: owns `Fallout76Custom.ini` (creation, `sResourceArchive2List`,
   serialized writes, one-time `.bak`).
@@ -108,8 +109,13 @@ never by stubbing them per file.
   the vendored source, the entry or `SOURCES`, run `npm run build:vendor`; the bundle is
   committed and hash-checked. (why:
   [invariants](docs/invariants.md#the-ba2-reader-is-vendored-and-bundled))
-- An unreadable `.ba2` raises one notification per install (stable id, mod and file names)
-  and never blocks the install.
+- A structurally damaged `.ba2` (bad magic, tables or a name table past the end)
+  refuses the install: `util.UserCanceled` plus an error naming the archive, because the
+  game loads nothing from it. A layout the reader does not implement (another BA2
+  version, PlayStation textures, unusual chunk layouts, other texture chunk header
+  sizes) is one warning per install instead (stable id, mod and file names) and installs
+  anyway, because the game may read it fine. An error the classification does not
+  recognise is a warning too, never a refusal.
 - Log caught operational errors with Vortex's `log`, and also notify when the user can act
   on the failure (an unreadable or unwritable INI): a log-only failure looks identical to
   a broken mod.

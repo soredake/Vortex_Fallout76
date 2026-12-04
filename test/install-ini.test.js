@@ -44,6 +44,18 @@ function seedExtract(files) {
   }
 }
 
+// A valid GNRL archive with no files in it: an install whose archive check has to pass
+// needs a real header, because a damaged .ba2 now refuses the install.
+function emptyArchive() {
+  const header = Buffer.alloc(24);
+  header.write('BTDX', 0, 'latin1');
+  header.writeUInt32LE(1, 4);
+  header.write('GNRL', 8, 'latin1');
+  header.writeUInt32LE(0, 12);
+  header.writeBigUInt64LE(24n, 16);
+  return header;
+}
+
 function extracted(file) {
   return nodeFs.readFileSync(path.join(extractPath, file), 'utf8');
 }
@@ -339,7 +351,7 @@ test('a fresh install writes the archive .ini even when one exists', async () =>
 });
 
 test('the installer records archives but keeps no .ini list of its own', async () => {
-  seedExtract({ 'Mod.ba2': '', 'config.ini': 'a=1\r\n', 'Data/sub/other.ini': 'b=2\r\n' });
+  seedExtract({ 'Mod.ba2': emptyArchive(), 'config.ini': 'a=1\r\n', 'Data/sub/other.ini': 'b=2\r\n' });
 
   const result = await runInstall(makeState(), undefined,
     { files: ['Mod.ba2', 'config.ini', 'Data/sub/other.ini'] });
@@ -351,7 +363,7 @@ test('the installer records archives but keeps no .ini list of its own', async (
 test('an archive in a subfolder of Data is listed with its path and reported', async () => {
   // Two top-level folders, so the single-wrapper-folder flattening does not apply and
   // the archive really is deployed to Data/ModName/Mod.ba2.
-  seedExtract({ 'ModName/Mod.ba2': '', 'Docs/readme.txt': '' });
+  seedExtract({ 'ModName/Mod.ba2': emptyArchive(), 'Docs/readme.txt': '' });
   const notifications = [];
   const state = makeState();
   const api = makeApi(state);
@@ -372,7 +384,7 @@ test('an archive in a subfolder of Data is listed with its path and reported', a
 });
 
 test('an archive directly in Data is listed by its file name and not reported', async () => {
-  seedExtract({ 'Mod.ba2': '' });
+  seedExtract({ 'Mod.ba2': emptyArchive() });
   const notifications = [];
   const state = makeState();
   const api = makeApi(state);
