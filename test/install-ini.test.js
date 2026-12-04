@@ -449,6 +449,43 @@ test('a root mod that stops shipping its DLL still keeps its .ini from the game 
   assert.equal(extracted('xscal.ini'), 'edited=by-user\r\n');
 });
 
+test('a nested .ini of a root mod stays under the game folder through rescue and restore', async () => {
+  const state = makeState({
+    mods: { mod1: { installationPath: 'mod1', type: 'fallout76-root' } },
+    downloads: {
+      'archive-2': nexusDownload({ fileId: 11, md5: 'md5-new', name: 'XSCAL-1-11.7z' }),
+    },
+  });
+  seedStaged('dxgi.dll');
+  seedStaged('xscal.ini');
+  seedStaged('presets/extra.ini');
+  seedGameFile('dxgi.dll', 'dll-bytes');
+  seedGameFile('xscal.ini', 'edited=by-user\r\n');
+  seedGameFile('presets/extra.ini', 'edited-nested\r\n');
+
+  await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
+    { willBeReplaced: true });
+  removeGameFile('dxgi.dll');
+  removeGameFile('xscal.ini');
+  removeGameFile('presets/extra.ini');
+
+  // A subfolder is part of a destination, so it has to survive both legs as well.
+  assert.equal(nodeFs.readFileSync(rescuePath('presets/extra.ini', true), 'utf8'),
+    'edited-nested\r\n');
+  assert.equal(nodeFs.existsSync(rescuePath('presets/extra.ini')), false);
+
+  seedExtract({
+    'dxgi.dll': 'dll-bytes',
+    'xscal.ini': 'from=archive\r\n',
+    'presets/extra.ini': 'from=archive\r\n',
+  });
+  const details = { ...UPDATE_DETAILS, previousStagingFolder: path.join(stagingRoot, 'mod1') };
+  await runInstall(state, details, { files: ['dxgi.dll', 'xscal.ini', 'presets/extra.ini'] });
+
+  assert.equal(extracted('xscal.ini'), 'edited=by-user\r\n');
+  assert.equal(extracted('presets/extra.ini'), 'edited-nested\r\n');
+});
+
 test('the staging folder is walked for nested .ini files', async () => {
   const state = updateState();
   seedStaged('config.ini');
