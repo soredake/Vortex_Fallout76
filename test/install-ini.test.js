@@ -57,6 +57,18 @@ function removeDeployed(destination) {
   nodeFs.rmSync(path.join(gamePath, 'Data', destination), { force: true });
 }
 
+// A download record as Vortex stores one: Nexus ids under `modInfo.nexus.ids`
+// (that is where queryDLInfo writes them), the hash once the download is finalized
+// and the file name on the record itself.
+function nexusDownload({ fileId, modId = 1, md5, name }) {
+  return {
+    modInfo: { source: 'nexus', nexus: { ids: { modId, fileId } } },
+    fileMD5: md5,
+    localPath: name,
+    state: 'finished',
+  };
+}
+
 function makeState({ mods = {}, downloads = {}, keepIniOnUpdate = true } = {}) {
   return {
     settings: {
@@ -86,24 +98,38 @@ function makeApi(state, { dialogAnswer } = {}) {
   return api;
 }
 
-// Old mod installed from file id 10, new download is file id 11.
-function updateState({ keepIniOnUpdate = true } = {}) {
+// Old mod installed from file id 10, the new download is file id 11.
+function updateState({ keepIniOnUpdate = true, downloads } = {}) {
   return makeState({
     keepIniOnUpdate,
     mods: { mod1: { attributes: { fileId: 10, iniFiles: ['config.ini'] } } },
-    downloads: { 'archive-2': { modInfo: { fileId: 11 } } },
+    downloads: downloads || {
+      'archive-2': nexusDownload({ fileId: 11, md5: 'md5-new', name: 'Mod-1-11-1700000000.7z' }),
+    },
   });
 }
 
 const UPDATE_DETAILS = {
   archiveId: 'archive-2',
-  previousAttributes: { fileId: 10, name: 'My Mod', iniFiles: ['config.ini'] },
+  previousAttributes: {
+    fileId: 10,
+    fileMD5: 'md5-old',
+    fileName: 'Mod-1-10-1600000000.7z',
+    name: 'My Mod',
+    iniFiles: ['config.ini'],
+  },
 };
 
 // The same download installed again.
 const REINSTALL_DETAILS = {
   archiveId: 'archive-2',
-  previousAttributes: { fileId: 11, name: 'My Mod', iniFiles: ['config.ini'] },
+  previousAttributes: {
+    fileId: 11,
+    fileMD5: 'md5-new',
+    fileName: 'Mod-1-11-1700000000.7z',
+    name: 'My Mod',
+    iniFiles: ['config.ini'],
+  },
 };
 
 function runInstall(state, details, { files = ['config.ini'], api, unattended } = {}) {
@@ -112,25 +138,37 @@ function runInstall(state, details, { files = ['config.ini'], api, unattended } 
     api || makeApi(state));
 }
 
-test('an install with no replaced mod is fresh', () => {
-  assert.equal(classifyInstall(undefined, {}), 'fresh');
+test('classifyInstall: a fresh install has nothing to compare', () => {
+  assert.deepEqual(classifyInstall(undefined, {}), { kind: 'fresh', rule: 'noPreviousMod' });
 });
 
-test('the same file id means a reinstall, another file id an update', () => {
-  assert.equal(classifyInstall({ fileId: 10 }, { fileId: 10 }), 'reinstall');
-  assert.equal(classifyInstall({ fileId: 10 }, { fileId: 11 }), 'update');
+test('classifyInstall: the same file id means a reinstall', () => {
+  assert.deepEqual(classifyInstall({ fileId: 10 }, { fileId: 10 }),
+    { kind: 'reinstall', rule: 'sameFileId' });
   // The id arrives as a number or a string depending on where it came from.
-  assert.equal(classifyInstall({ fileId: 10 }, { fileId: '10' }), 'reinstall');
+  assert.deepEqual(classifyInstall({ fileId: 10 }, { fileId: '10' }),
+    { kind: 'reinstall', rule: 'sameFileId' });
 });
 
-test('the same archive hash means a reinstall', () => {
-  assert.equal(classifyInstall({ fileMD5: 'abcd' }, { fileMD5: 'ABCD' }), 'reinstall');
+test('classifyInstall: the same archive hash means a reinstall', () => {
+  assert.deepEqual(classifyInstall({ fileMD5: 'abcd' }, { fileMD5: 'ABCD' }),
+    { kind: 'reinstall', rule: 'sameArchiveHash' });
 });
 
-test('an archive that cannot be identified counts as an update', () => {
-  // A local "Install From File" has no download to compare; keeping the user's
-  // .ini is the safe side of that guess.
-  assert.equal(classifyInstall({ version: '1.0' }, {}), 'update');
+test('classifyInstall: the same archive file name means a reinstall', () => {
+  // A download record without ids or a hash still identifies the archive it is.
+  assert.deepEqual(classifyInstall({ fileName: 'Mod-1-11-1.7z' }, { fileName: 'mod-1-11-1.7z' }),
+    { kind: 'reinstall', rule: 'sameArchiveName' });
+});
+
+test('classifyInstall: a different archive is an update, and says why', () => {
+  assert.deepEqual(
+    classifyInstall({ fileId: 1, fileMD5: 'a', fileName: 'x.7z' },
+      { fileId: 2, fileMD5: 'b', fileName: 'y.7z' }),
+    { kind: 'update', rule: 'unidentifiedArchive' });
+  // A local "Install From File" has no download to compare at all.
+  assert.deepEqual(classifyInstall({ version: '1.0' }, {}),
+    { kind: 'update', rule: 'unidentifiedArchive' });
 });
 
 test('updating a mod keeps the .ini already in the game folder', async () => {
@@ -150,6 +188,46 @@ test('an update asks nothing', async () => {
   await runInstall(updateState(), UPDATE_DETAILS, { api });
 
   assert.equal(api.dialogs.length, 0);
+});
+
+test('the download Nexus id is what identifies a reinstall', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  // Only the id matches: the hash and file name of the record are missing.
+  const state = updateState({
+    downloads: { 'archive-2': { modInfo: { nexus: { ids: { fileId: 11 } } } } },
+  });
+
+  await runInstall(state, { archiveId: 'archive-2', previousAttributes: { fileId: 11 } });
+
+  assert.equal(extracted('config.ini'), 'from=archive\r\n');
+});
+
+test('an older download record with modInfo.ids is still recognised', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  const state = updateState({
+    downloads: { 'archive-2': { modInfo: { ids: { fileId: 11 } } } },
+  });
+
+  await runInstall(state, { archiveId: 'archive-2', previousAttributes: { fileId: 11 } });
+
+  assert.equal(extracted('config.ini'), 'from=archive\r\n');
+});
+
+test('a download without ids or hash is identified by its file name', async () => {
+  seedExtract({ 'config.ini': 'from=archive\r\n' });
+  seedDeployed('config.ini', 'edited=by-user\r\n');
+  const state = updateState({
+    downloads: { 'archive-2': { localPath: 'Mod-1-11-1700000000.7z' } },
+  });
+
+  await runInstall(state, {
+    archiveId: 'archive-2',
+    previousAttributes: { fileName: 'Mod-1-11-1700000000.7z' },
+  });
+
+  assert.equal(extracted('config.ini'), 'from=archive\r\n');
 });
 
 test('reinstalling asks, and the default answer puts the archive .ini back', async () => {
