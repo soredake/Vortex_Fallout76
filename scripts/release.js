@@ -1,0 +1,204 @@
+'use strict';
+
+// Cuts a release in this repository.
+//
+// A version is released when its `v<x.y.z>` tag exists (see AGENTS.md, "Releases"), and
+// the release workflow turns that tag into a GitHub release, so the tag is the only thing
+// that has to be created by hand. This script does the whole move in one command:
+//
+//   1. checks the tree is clean, `info.json` has a version newer than the newest tag and
+//      that version has no tag yet;
+//   2. runs the same gates CI runs — `npm test` and a rebuild of the vendored bundle —
+//      so a tag never points at a tree that would fail them;
+//   3. turns `## [Unreleased]` in CHANGELOG.md into `## [x.y.z] - <today>` and commits it;
+//   4. creates the tag, pushes the branch and the tag, then waits for the release run.
+//
+// Usage: `npm run release` (`--dry-run` prints the plan, `--yes` skips the prompt).
+
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const repoRoot = path.join(__dirname, '..');
+process.chdir(repoRoot);
+
+const args = process.argv.slice(2);
+const dryRun = args.includes('--dry-run');
+const assumeYes = args.includes('--yes');
+
+function run(command, commandArgs, { capture = false, shell = false } = {}) {
+  const result = spawnSync(command, commandArgs, {
+    encoding: 'utf8',
+    shell,
+    stdio: capture ? 'pipe' : 'inherit',
+  });
+  if (result.error) {
+    throw new Error(`${command} could not be started: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    const detail = capture ? (result.stderr || result.stdout || '').trim() : '';
+    throw new Error(`${command} ${commandArgs.join(' ')} failed${detail ? `: ${detail}` : ''}`);
+  }
+  return capture ? result.stdout.trim() : '';
+}
+
+const git = (gitArgs, options) => run('git', gitArgs, options);
+// npm and gh are .cmd shims on Windows, which a plain spawn cannot execute.
+const npm = (npmArgs) => run('npm', npmArgs, { shell: process.platform === 'win32' });
+const gh = (ghArgs, options) => run('gh', ghArgs, { shell: process.platform === 'win32', ...options });
+
+function fail(message) {
+  console.error(`\nrelease: ${message}`);
+  process.exit(1);
+}
+
+function plan(message) {
+  console.log(`${dryRun ? 'would' : 'will'} ${message}`);
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+/** Whether `left` is a higher dotted version than `right`. */
+function isNewer(left, right) {
+  const a = left.split('.').map(Number);
+  const b = right.split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const diff = (a[i] || 0) - (b[i] || 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}
+
+function changelogWithRelease(text, version, date) {
+  const lines = text.split('\n');
+  const start = lines.indexOf('## [Unreleased]');
+  if (start === -1) fail('CHANGELOG.md has no "## [Unreleased]" heading');
+
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## ['));
+  const block = lines.slice(start + 1, end === -1 ? lines.length : end);
+  if (!block.some((line) => line.startsWith('- '))) {
+    fail('the "## [Unreleased]" section has no entries, so there is nothing to release');
+  }
+
+  lines[start] = `## [${version}] - ${date}`;
+  return lines.join('\n');
+}
+
+async function confirm(question) {
+  if (assumeYes) return;
+  if (!process.stdin.isTTY) fail('not a terminal; pass --yes to release without a prompt');
+
+  const readline = require('node:readline/promises');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(`${question} [y/N] `);
+  rl.close();
+  if (!/^y(es)?$/i.test(answer.trim())) {
+    console.log('release: nothing was done');
+    process.exit(1);
+  }
+}
+
+/** The release run for a commit, or undefined while GitHub has not created it yet. */
+function releaseRunId(sha) {
+  const runs = JSON.parse(gh(['run', 'list', '--workflow', 'release.yml', '--limit', '10',
+    '--json', 'databaseId,headSha'], { capture: true }) || '[]');
+  const match = runs.find((entry) => entry.headSha === sha);
+  return match === undefined ? undefined : match.databaseId;
+}
+
+async function waitForRun(sha) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    let id;
+    try {
+      id = releaseRunId(sha);
+    } catch (err) {
+      console.warn(`release: could not ask gh about the release run: ${err.message}`);
+      return undefined;
+    }
+    if (id !== undefined) return id;
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+  return undefined;
+}
+
+async function main() {
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log('npm run release [-- --dry-run] [-- --yes]');
+    return;
+  }
+
+  const version = readJson('info.json').version;
+  if (!/^\d+\.\d+\.\d+$/.test(String(version))) {
+    fail(`info.json version "${version}" is not a plain x.y.z version`);
+  }
+
+  const dirty = git(['status', '--porcelain'], { capture: true });
+  if (dirty !== '') fail(`the working tree is not clean, so a release commit would mix in other work:\n${dirty}`);
+
+  const branch = git(['branch', '--show-current'], { capture: true });
+  if (branch === '') fail('HEAD is detached; check out the branch you want to release from');
+
+  // Tags are what "released" means here, so decide against the remote's tags, not a stale
+  // local view.
+  git(['fetch', '--quiet', '--tags', 'origin']);
+  const newestTag = git(['tag', '--list', 'v*', '--sort=-v:refname'], { capture: true }).split('\n')[0];
+  if (newestTag !== '' && !isNewer(version, newestTag.slice(1))) {
+    fail(`info.json says ${version} but the newest tag is ${newestTag}; bump info.json first`);
+  }
+  if (git(['tag', '--list', `v${version}`], { capture: true }) !== '') {
+    fail(`tag v${version} already exists`);
+  }
+
+  const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
+  if (changelog.includes(`## [${version}]`)) {
+    fail(`CHANGELOG.md already has a section for ${version}`);
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  const updated = changelogWithRelease(changelog, version, date);
+
+  console.log(`\nReleasing ${version} from ${branch} as v${version} (${date}).`);
+  plan(`run the tests and rebuild lib/vendor, failing on any diff`);
+  plan(`move "## [Unreleased]" to "## [${version}] - ${date}" and commit it as "release: ${version}"`);
+  plan(`tag the commit v${version} and push ${branch} and the tag to origin`);
+  plan('wait for the release workflow to publish the artifact');
+
+  if (dryRun) {
+    console.log('\nrelease: --dry-run, nothing was changed');
+    return;
+  }
+
+  await confirm(`Release ${version} and push tag v${version}?`);
+
+  console.log('\nrelease: running the gates');
+  npm(['test']);
+  npm(['run', 'build:vendor']);
+  git(['diff', '--exit-code', '--', 'lib/vendor']);
+
+  fs.writeFileSync('CHANGELOG.md', updated, 'utf8');
+  git(['add', 'CHANGELOG.md']);
+  git(['commit', '-m', `release: ${version}`]);
+  git(['tag', `v${version}`]);
+
+  git(['push', 'origin', branch]);
+  git(['push', 'origin', `v${version}`]);
+
+  const sha = git(['rev-parse', 'HEAD'], { capture: true });
+  const runId = await waitForRun(sha);
+  if (runId === undefined) {
+    console.log(`\nrelease: pushed v${version}. The release workflow has not shown up yet;`
+      + ' follow it with `gh run list --workflow release.yml`');
+    return;
+  }
+
+  gh(['run', 'watch', String(runId), '--exit-status']);
+  const url = gh(['release', 'view', `v${version}`, '--json', 'url', '-q', '.url'], { capture: true });
+  console.log(`\nrelease: published ${url}`);
+}
+
+main().catch((err) => {
+  console.error(`\nrelease: ${err.message}`);
+  process.exit(1);
+});
