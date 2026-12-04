@@ -7,6 +7,8 @@ dump of commit subjects.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-04
+
 ### Fixed
 
 - Mods that ship a DLL at their root (XSCAL) and were installed before this version
