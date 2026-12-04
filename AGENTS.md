@@ -188,3 +188,19 @@ scratch profile, then say what you could not verify.
 - Keep comments accurate and concise; remove comments that duplicate obvious code.
 - If a change alters behaviour documented in a test, update the test rather than weakening
   its assertions.
+
+## Releases
+
+- A version is released when its `v<x.y.z>` tag exists in this repository; `release.yml`
+  turns that tag into a GitHub release. Until then its changelog entries stay under
+  `## [Unreleased]`, without a `## [x.y.z] - date` heading. The heading is what the release
+  workflow publishes verbatim, so writing it early puts a release date on notes that never
+  shipped, and the next release has to reconcile a section that was never published.
+- The release commit does the whole move at once: turn `Unreleased` into the dated heading
+  for that version, bump `info.json`, and push the tag `release.yml` checks against it.
+- `info.json` can legitimately move earlier: `test/metadata.test.js` fails when the
+  declared version is below a migration's gate (`DLL_MOD_VERSION`), so adding a migration
+  forces the bump before the release. A higher declared version is harmless; a dated
+  changelog heading is not.
+- Finding a dated section with no tag: fold it back under `Unreleased`, keeping the entries
+  and dropping the date.
