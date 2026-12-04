@@ -38,7 +38,9 @@ test('main registers the game, installer, migration, settings and reducer', asyn
   assert.equal(await test([]), false, 'never claims a mod on its own');
   assert.equal(options.name, 'Game Folder (DLL)');
 
-  assert.equal(calls.migrations.length, 1);
+  // One per shipped repair: ba2archives (2.0.0) and the game-folder DLL type (2.5.0).
+  assert.equal(calls.migrations.length, 2);
+  calls.migrations.forEach((migration) => assert.equal(typeof migration, 'function'));
   assert.equal(calls.settings.length, 1);
   assert.deepEqual(calls.reducers[0][0], ['settings', 'fallout76']);
 });

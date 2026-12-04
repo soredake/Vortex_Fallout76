@@ -11,7 +11,7 @@ const { findGame, findExecutable } = require('./lib/discovery');
 const { testForArchives, installAndRegisterArchives } = require('./lib/installer');
 const { keepIniFilesBeforeRemoval, forgetUsedIniFiles } = require('./lib/ini-rescue');
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
-const { migrate200 } = require('./lib/migration');
+const { migrate200, migrateDllMods } = require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
 
 // A deployment touches many mods at once, so profile changes arrive in bursts.
@@ -106,6 +106,9 @@ function main(context) {
     { name: 'Game Folder (DLL)', mergeMods: true });
 
   context.registerMigration((oldVersion) => migrate200(context.api, oldVersion));
+  // Mods installed before DLL support are Data/ mods, so their dxgi.dll sits where
+  // the game never loads it; the repair switches them to the game-folder type.
+  context.registerMigration((oldVersion) => migrateDllMods(context.api, oldVersion));
 
   // Settings panel, visible only while Fallout 76 is the active game.
   context.registerSettings('Mods', Settings, undefined, () => {

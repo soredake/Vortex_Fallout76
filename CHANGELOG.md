@@ -9,6 +9,10 @@ dump of commit subjects.
 
 ### Fixed
 
+- Mods that ship a DLL at their root (XSCAL) and were installed before this version
+  are switched to the game-folder mod type on the first start after updating. They
+  used to deploy into `Data/`, where the game never loads a DLL from; deploy once
+  and the files move out of it.
 - Updating a mod that deploys into the game folder itself (XSCAL and other DLL
   mods) no longer loses your edited `xscal.ini`: the `.ini` preservation looked for
   that file under `Data/`, where the mod never put it.

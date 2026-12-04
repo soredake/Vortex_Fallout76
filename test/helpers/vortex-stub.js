@@ -53,6 +53,10 @@ function createStubModules() {
       actions: {
         setModAttribute: (gameId, modId, key, value) =>
           ({ type: 'SET_MOD_ATTRIBUTE', gameId, modId, key, value }),
+        // Vortex names the payload field `type`; `modType` keeps the action type and
+        // the payload apart in assertions.
+        setModType: (gameId, modId, modType) =>
+          ({ type: 'SET_MOD_TYPE', gameId, modId, modType }),
       },
       fs: {
         // Vortex promisifies bluebird-style: the *Async names are what extension
