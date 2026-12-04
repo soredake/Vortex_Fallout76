@@ -13,7 +13,8 @@
 //   3. turns `## [Unreleased]` in CHANGELOG.md into `## [x.y.z] - <today>` and commits it;
 //   4. creates the tag, pushes the branch and the tag, then waits for the release run.
 //
-// Usage: `npm run release` (`--dry-run` prints the plan, `--yes` skips the prompt).
+// Usage: `npm run release [-- --dry-run] [-- --yes] [-- --check]`.
+// `--check` runs the release gates and stops before releasing.
 
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -100,6 +101,15 @@ async function confirm(question) {
   }
 }
 
+/** The checks CI runs before a release may publish: tests must pass and the committed
+ *  bundle must be exactly what rebuilding it produces. */
+function runGates() {
+  console.log('release: running the gates');
+  npm(['test']);
+  npm(['run', 'build:vendor']);
+  git(['diff', '--exit-code', '--', 'lib/vendor']);
+}
+
 /** The release run for a commit, or undefined while GitHub has not created it yet. */
 function releaseRunId(sha) {
   const runs = JSON.parse(gh(['run', 'list', '--workflow', 'release.yml', '--limit', '10',
@@ -125,7 +135,7 @@ async function waitForRun(sha) {
 
 async function main() {
   if (args.includes('--help') || args.includes('-h')) {
-    console.log('npm run release [-- --dry-run] [-- --yes]');
+    console.log('npm run release [-- --dry-run] [-- --yes] [-- --check]');
     return;
   }
 
@@ -156,6 +166,12 @@ async function main() {
     fail(`CHANGELOG.md already has a section for ${version}`);
   }
 
+  if (args.includes('--check')) {
+    runGates();
+    console.log('release: --check passed; not releasing');
+    return;
+  }
+
   const date = new Date().toISOString().slice(0, 10);
   const updated = changelogWithRelease(changelog, version, date);
 
@@ -172,10 +188,7 @@ async function main() {
 
   await confirm(`Release ${version} and push tag v${version}?`);
 
-  console.log('\nrelease: running the gates');
-  npm(['test']);
-  npm(['run', 'build:vendor']);
-  git(['diff', '--exit-code', '--', 'lib/vendor']);
+  runGates();
 
   fs.writeFileSync('CHANGELOG.md', updated, 'utf8');
   git(['add', 'CHANGELOG.md']);

@@ -1,0 +1,23 @@
+name: Vendor
+
+on:
+  workflow_call:
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install the build toolchain
+        run: npm ci
+
+      - name: Build the vendored bundle
+        run: npm run build:vendor
+
+      - name: The committed bundle matches its sources
+        run: git diff --exit-code lib/vendor
