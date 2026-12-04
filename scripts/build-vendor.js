@@ -45,7 +45,10 @@ function inputHash() {
   for (const file of [ENTRY, ...SOURCES]) {
     hash.update(file);
     hash.update('\0');
-    hash.update(fs.readFileSync(path.join(repoRoot, file)));
+    // Hash the canonical LF form, not the raw bytes: checkouts on Windows check
+    // files out with CRLF while CI (and the Linux dev boxes) get LF, and the
+    // staleness check must not depend on where the bundle was rebuilt.
+    hash.update(fs.readFileSync(path.join(repoRoot, file)).toString('utf8').replace(/\r\n/g, '\n'));
     hash.update('\0');
   }
   return hash.digest('hex');
