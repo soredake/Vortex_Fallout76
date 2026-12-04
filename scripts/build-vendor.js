@@ -35,23 +35,32 @@ const SOURCES = [
 ].map((file) => `third_party/ba2-toolkit/src/ba2/${file}`);
 
 /**
+ * SHA-256 over input file contents. Contents are hashed in their canonical LF
+ * form so the result does not depend on the checkout's line endings (Windows
+ * checkouts use CRLF, CI and Linux use LF).
+ */
+function hashInputs(inputs) {
+  const hash = crypto.createHash('sha256');
+  for (const { file, content } of inputs) {
+    hash.update(file);
+    hash.update('\0');
+    hash.update(content.replace(/\r\n/g, '\n'));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/**
  * SHA-256 over the entry and every vendored source file.
  *
  * This is the staleness check: it depends only on the inputs, so it can be
  * recomputed by a test without esbuild being installed.
  */
 function inputHash() {
-  const hash = crypto.createHash('sha256');
-  for (const file of [ENTRY, ...SOURCES]) {
-    hash.update(file);
-    hash.update('\0');
-    // Hash the canonical LF form, not the raw bytes: checkouts on Windows check
-    // files out with CRLF while CI (and the Linux dev boxes) get LF, and the
-    // staleness check must not depend on where the bundle was rebuilt.
-    hash.update(fs.readFileSync(path.join(repoRoot, file)).toString('utf8').replace(/\r\n/g, '\n'));
-    hash.update('\0');
-  }
-  return hash.digest('hex');
+  return hashInputs([ENTRY, ...SOURCES].map((file) => ({
+    file,
+    content: fs.readFileSync(path.join(repoRoot, file)).toString('utf8'),
+  })));
 }
 
 /**
@@ -108,7 +117,7 @@ async function main() {
   console.log(`Built ${OUTFILE}: ${(size / 1024).toFixed(1)} KiB (${SOURCES.length + 1} inputs)`);
 }
 
-module.exports = { inputHash, ENTRY, OUTFILE, SOURCES, UPSTREAM_COMMIT };
+module.exports = { inputHash, hashInputs, ENTRY, OUTFILE, SOURCES, UPSTREAM_COMMIT };
 
 if (require.main === module) {
   main().catch((err) => {

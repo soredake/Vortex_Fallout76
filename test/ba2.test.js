@@ -12,7 +12,7 @@ const stub = install();
 const { isAvailable, describeArchive, listEntries, inspectArchives } =
   require(path.join(__dirname, '..', 'lib', 'ba2.js'));
 const { installAndRegisterArchives } = require(path.join(__dirname, '..', 'lib', 'installer.js'));
-const { inputHash, OUTFILE, UPSTREAM_COMMIT } =
+const { inputHash, hashInputs, OUTFILE, UPSTREAM_COMMIT } =
   require(path.join(__dirname, '..', 'scripts', 'build-vendor.js'));
 test.after(() => stub.restore());
 
@@ -363,4 +363,13 @@ test('the committed bundle matches the vendored source', () => {
   const recorded = bundle.slice(0, 512).match(/inputs: ([0-9a-f]{64})/);
   assert.ok(recorded, 'the bundle records the hash of its inputs');
   assert.equal(recorded[1], inputHash(), 'run `npm run build:vendor` after changing vendored source');
+});
+
+test('the vendored input hash is independent of line endings', () => {
+  const lf = 'const format = 1;\nconst reader = 2;\n';
+  const crlf = 'const format = 1;\r\nconst reader = 2;\r\n';
+  const inputs = [{ file: 'scripts/vendor-entry.js', content: lf }];
+  const crlfInputs = [{ file: 'scripts/vendor-entry.js', content: crlf }];
+
+  assert.equal(hashInputs(inputs), hashInputs(crlfInputs));
 });
