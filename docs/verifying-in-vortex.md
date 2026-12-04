@@ -1,0 +1,43 @@
+# Verifying in Vortex
+
+No test in this repository can start Vortex, so anything that depends on Vortex state,
+deployment, or Windows paths has to be checked by hand. Run this matrix against a
+scratch profile after touching installer, INI or event code, and say in the pull request
+what you did not check.
+
+| Scenario | Expected |
+| --- | --- |
+| No `Fallout76Custom.ini` | Created with `[Archive]`, an empty `sResourceArchive2List`, and `bInvalidateOlderFiles=1` |
+| Enable a `.ba2` mod | Its archives appear in `sResourceArchive2List` |
+| Disable it, toggle on | Its archives are removed |
+| Disable it, toggle off | Its archives are removed, every other entry survives |
+| Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
+| HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
+| `mod-order.txt` names only HUDModLoader | `HUDModLoader.ba2` is the last entry |
+| Deploy without a profile change | List still matches the enabled mods |
+| Switch to another profile without deploying | List matches the newly active profile |
+| First rewrite after install | `Fallout76Custom.ini.bak` exists and holds the pre-extension file |
+| Uninstall the mod | Its archives are removed |
+| Reinstall and re-enable it | Archives come back, with no duplicates |
+| Update a mod that ships an `.ini` you edited, setting on | The edited `.ini` is still deployed with your content; the rest of the update deploys |
+| Update the same mod, setting off | The `.ini` from the update is deployed |
+| Reinstall the same mod file, `.ini` edited | A prompt with "Overwrite .ini's" ticked; continuing deploys the mod's own `.ini` files |
+| Reinstall again, checkbox unticked | The edited `.ini` is deployed, and the next reinstall asks again |
+| Update a mod that deploys into the game folder (XSCAL) with its `.ini` edited | The edited `xscal.ini` beside `Fallout76.exe` is still there with your content |
+| Install a mod shipping `dxgi.dll` (XSCAL) | Files land in the game folder, not `Data/`; the mod shows the "Game Folder (DLL)" type |
+| Install a second mod shipping `dxgi.dll` (ZFE) | Refused: notification names the other mod and says to disable it and deploy first |
+| Update from 2.4.0 with XSCAL installed | A notification names it, its type becomes "Game Folder (DLL)", and deploying moves `dxgi.dll` out of `Data/` |
+| Install a mod with a broken `.ba2` | The mod installs, and one warning names the mod and the file |
+| Launch the game | The executable Vortex picked exists (Steam or Game Pass) |
+
+## What this matrix cannot cover
+
+- Anything that needs another extension: the DLL mod type and the install-time decisions
+  are exercised through this extension only, so a conflict with `dinput` (Vortex's own
+  "Engine Injector" type, which claims `dinput8.dll` archives first) has to be observed
+  by installing such a mod.
+- Deployment cleanup: whether Vortex removes a mod's old file after its type changes is
+  Vortex's behaviour, not this extension's. Check the game folder before and after a
+  deploy when a migration is involved.
+- Notification rendering and collapsing (a repeated stable id replacing the one on
+  screen) is Vortex UI behaviour; the payload is tested, the display is not.

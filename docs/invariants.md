@@ -1,0 +1,129 @@
+# Invariants and why they exist
+
+Background for the rules in `AGENTS.md`. Each section explains one rule there: Vortex
+behaviour that was read from its source, the incident that produced the rule, and the
+options that were rejected. The rules stay in `AGENTS.md` so they are always in view;
+this file is read when changing the code they describe.
+
+## The .ini rescue runs on will-remove-mods
+
+Vortex removes the old mod before it installs the new archive. `onRemoveMods` in
+`mod_management/eventHandlers.ts` chains `emitAndAwait("will-remove-mods", …)` and then
+`undeployMods(...)`, followed by `will-remove-mod` and the staging `fs.removeAsync`. By
+the time the installer runs, the deployed file the user edited is gone, so reading it
+inside the installer only works for the variant flow, where nothing was removed.
+
+`ExtensionManager.emitAndAwait` passes a tagged `enqueue` to the emitter and awaits
+everything an `onAsync` listener returns, which is why the handler is registered with
+`context.api.onAsync` inside `once()`. On `events.on` it would be fire-and-forget and
+would run after the files were deleted. The replace flow reaches the event through
+`api.events.emit("remove-mod", …, { willBeReplaced: true, reason: "version_update" })` in
+`InstallManager`; an uninstall is final, so it is not rescued.
+
+Which files to rescue comes from the mod's staging folder
+(`selectors.installPathForGame`), which mirrors the deployment root and is exactly what
+Vortex deletes. An `iniFiles` attribute was tried first and removed: it duplicated the
+folder, and mods installed before it existed had no attribute at all.
+
+The deployed path follows the mod type. `MOD_TYPE_ROOT` deploys into the game folder
+(XSCAL's `xscal.ini` sits next to the executable), everything else under `Data/`.
+Rescue copies of root mods are filed under `ini-rescue/root/`, because their
+destinations are game-folder-relative and a `Data/` mod shipping `xscal.ini` would
+otherwise share the path. An update that stops shipping the DLL keeps its old type —
+nothing clears a type — so the installer also reads the replaced mod's type.
+
+Copies are absolute paths tagged with the install's `archiveId` and dropped on
+`did-install-mod` for that archive only. An install that fails, or one still running,
+must never lose the user's last copy, so the installer itself never deletes them. A
+destination whose copy could not be written into the install is not recorded at all.
+
+## Update vs reinstall
+
+Both take the same install path; the difference is what the user expects. A reinstall
+should bring the mod's own `.ini` files back, an update should keep the edited ones —
+so `classifyInstall` compares the replaced mod with its download record: same `fileId`,
+then same `fileMD5`, then same archive file name.
+
+Nexus ids live at `download.modInfo.nexus.ids`, which is where `queryDLInfo` writes
+them; `modInfo.ids` and a plain `modInfo.fileId` are legacy shapes kept as fallbacks.
+Reading only the plain one made every install look like an update, which is how this
+chain came to exist. Whatever cannot be identified counts as an update, because keeping
+the user's file is the safe side of a wrong guess, and the `rule` that decided is logged
+so a report can be traced.
+
+The reinstall question is a second dialog because Vortex's replace/variant dialog is
+core UI with no extension hook. Unattended installs (a collection, a queued install)
+take the default — overwrite — and never open it.
+
+## Fallout76Custom.ini
+
+One module owns the file because both the game and the extension write it; splitting
+"create" from "rewrite" put two writers on one file and duplicated the error reporting.
+
+Vortex's Windows INI format applies only the changed keys through
+`WritePrivateProfileString`, which edits the file at the path it is given. Handing it a
+path that does not exist produces a file holding nothing but the touched keys, in
+Windows' default encoding and without the original BOM. The `.tmp` file is therefore a
+byte copy of the original before the parser touches it, and the result is renamed into
+place so a crash or a full disk leaves one complete version.
+
+Rewrites are serialized: every one is read-modify-write, and two overlapping calls would
+let the later one write a list built from a stale read (disable a mod, re-enable it
+quickly, and its archives could vanish).
+
+The `.bak` is taken once, before the first rewrite. The file commonly holds the user's
+graphics, language and control tweaks, so a parser surprise should cost a restore rather
+than their settings.
+
+## DLL mods deploy into the game folder
+
+Fallout 76 loads a DLL proxy from the folder that contains `Fallout76.exe`; a copy under
+`Data/` is never loaded, which is why an XSCAL installed as a `Data/` mod does nothing.
+
+The mod type is registered in `index.js` with our own id instead of reusing Vortex's
+`dinput` type ("Engine Injector"), so nothing depends on that extension staying enabled.
+`test` returns false, so no mod is claimed by accident, and `getPath` is the discovered
+game path. An archive with a `.dll` at its root is a DLL proxy, and a mod type is
+all-or-nothing, so the whole mod deploys to the root: XSCAL's `xscal.ini` landing beside
+`dxgi.dll` is correct. `.dll` is also in `MOD_ROOT_EXTENSIONS`, which is what strips a
+packaging wrapper from `XSCAL/dxgi.dll`.
+
+Two mods cannot provide the same DLL, because the game loads one file. The check is the
+file on disk: a mod installed before the type existed records nothing, and a copy put
+there by hand is just as much a conflict. The `rootDlls` attribute only supplies the
+name for the message. The install is refused with `util.UserCanceled` after a
+notification, so Vortex does not also offer an error report.
+
+Mods installed before the type existed stay `Data/` mods because nothing clears a type,
+and reinstalling or updating them does not change that either. `migrateDllMods` repairs
+them once by dispatching `actions.setModType`, mirroring the installer's rule (a DLL at
+the mod root, or in the wrapper folder the installer strips) so it fixes exactly what a
+reinstall would. It only changes the type; the files move on the next deployment, which
+is why it notifies.
+
+## The BA2 reader is vendored and bundled
+
+Upstream (`soredake/ba2-toolkit`) is not published to npm, and its package ships only a
+`dist/` the repository does not contain, so a `github:` dependency installs a package
+with no `main`. The reading modules are copied into `third_party/` byte-for-byte at a
+recorded commit and bundled by esbuild into one CommonJS file, because Vortex loads
+CommonJS and upstream is TypeScript ESM.
+
+The bundle is committed. Vortex never runs a build or an install, and this repository's
+tests, packaging and CI all work on a clean checkout with no `npm install` and no
+network; the bundle hash in its banner is what keeps that honest (`test/ba2.test.js`
+fails when the vendored source and the bundle disagree).
+
+`extract.ts` is deliberately excluded: it starts worker threads from a file next to
+itself (`new URL('./worker.js', import.meta.url)`), which a single-file bundle cannot
+provide. The writer is not needed either. Update steps live in
+`third_party/ba2-toolkit/VENDORED.md`.
+
+## Archive order
+
+Fallout 76 lets the last archive in `sResourceArchive2List` win a file conflict, so the
+order is behaviour, not cosmetics. The list is sorted by archive name so which mod wins
+does not depend on the order mods happened to be enabled, and `mod-order.txt` moves
+named archives to the end. Mods that have to load last (HUDModLoader, ChatMod) are named
+in that file's shipped defaults rather than in code, so a user can reorder or drop them
+without a patch.
