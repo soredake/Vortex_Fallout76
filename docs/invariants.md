@@ -136,6 +136,24 @@ itself (`new URL('./worker.js', import.meta.url)`), which a single-file bundle c
 provide. The writer is not needed either. Update steps live in
 `third_party/ba2-toolkit/VENDORED.md`.
 
+## Archives are only loaded from Data
+
+Fallout 76 resolves an `sResourceArchive2List` entry as a file in `Data/` and loads
+nothing else: an archive in a subfolder of `Data/` never loads, however the entry is
+spelled. The extension first wrote the subfolder path into the list on the theory that
+the entry was a path relative to `Data/`; the user confirmed against the game that it is
+not.
+
+`moveArchivesToDataRoot` therefore installs such an archive as `Data/<name>.ba2`, and
+the list names it by file name. Loose files stay where the mod put them: they are found
+wherever they are, so only archives need moving. Two archives of one install that share
+a file name cannot both be `Data/<name>.ba2`, and the entry could not tell them apart,
+so that install is refused with both sources named instead of deploying one over the
+other.
+
+Mods installed earlier are only fixed by a reinstall: their staged archive is still in
+the subfolder and the recorded `ba2archives` entry still carries the path.
+
 ## Archive order
 
 Fallout 76 lets the last archive in `sResourceArchive2List` win a file conflict, so the

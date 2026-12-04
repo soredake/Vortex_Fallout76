@@ -9,9 +9,11 @@ dump of commit subjects.
 
 ### Fixed
 
-- A mod that keeps its `.ba2` in a subfolder of `Data/` is listed with that path in
-  `sResourceArchive2List` instead of only the file name, which the game would not
-  find, and the install says that an archive in a subfolder may not load.
+- A mod that keeps its `.ba2` in a subfolder of `Data/` now has the archive installed
+  directly in `Data/`, where the game looks for it. Before, it was listed under a path
+  the game never resolves, so the mod did nothing in game. The install says where the
+  file went, and a mod shipping two archives with one file name is refused, because
+  only one of them can exist there.
 - Installing a mod no longer ends in an "Invalid event handler" error. The extension
   listened for one of Vortex's events in a way only awaited events allow, so every
   successful install reported an error after it had already finished properly.

@@ -360,9 +360,9 @@ test('the installer records archives but keeps no .ini list of its own', async (
   assert.deepEqual(attributes, [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] }]);
 });
 
-test('an archive in a subfolder of Data is listed with its path and reported', async () => {
+test('an archive in a subfolder of Data is installed directly in Data', async () => {
   // Two top-level folders, so the single-wrapper-folder flattening does not apply and
-  // the archive really is deployed to Data/ModName/Mod.ba2.
+  // the archive really would be deployed to Data/ModName/Mod.ba2.
   seedExtract({ 'ModName/Mod.ba2': emptyArchive(), 'Docs/readme.txt': '' });
   const notifications = [];
   const state = makeState();
@@ -372,15 +372,37 @@ test('an archive in a subfolder of Data is listed with its path and reported', a
   const result = await runInstall(state, undefined,
     { files: ['ModName/Mod.ba2', 'Docs/readme.txt'], api });
 
-  const attributes = result.instructions.filter((i) => i.type === 'attribute');
-  // Data/ is where the game looks the entry up, so the path has to be part of it.
-  assert.deepEqual(attributes,
-    [{ type: 'attribute', key: 'ba2archives', value: ['ModName\\Mod.ba2'] }]);
+  const copies = result.instructions.filter((i) => i.type === 'copy');
+  // The game only loads archives from Data/ itself, so only the archive moves.
+  assert.deepEqual(copies, [
+    { type: 'copy', source: 'ModName/Mod.ba2', destination: 'Mod.ba2' },
+    { type: 'copy', source: 'Docs/readme.txt', destination: 'Docs/readme.txt' },
+  ]);
 
-  const reported = notifications.filter((n) => n.id === 'fallout76-ba2-subfolder');
+  const attributes = result.instructions.filter((i) => i.type === 'attribute');
+  assert.deepEqual(attributes,
+    [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] }]);
+
+  const reported = notifications.filter((n) => n.id === 'fallout76-ba2-moved');
   assert.equal(reported.length, 1);
-  assert.equal(reported[0].type, 'warning');
-  assert.match(reported[0].message, /ModName\\Mod\.ba2/);
+  assert.equal(reported[0].type, 'info');
+  assert.match(reported[0].message, /ModName\/Mod\.ba2 as Mod\.ba2/);
+});
+
+test('two archives that would share one file name in Data refuse the install', async () => {
+  seedExtract({ 'A/Mod.ba2': emptyArchive(), 'B/Mod.ba2': emptyArchive() });
+  const notifications = [];
+  const state = makeState();
+  const api = makeApi(state);
+  api.sendNotification = (notification) => notifications.push(notification);
+
+  await assert.rejects(
+    runInstall(state, undefined, { files: ['A/Mod.ba2', 'B/Mod.ba2'], api }),
+    (err) => err.constructor.name === 'UserCanceled');
+
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].type, 'error');
+  assert.match(notifications[0].message, /Mod\.ba2 from A\/Mod\.ba2 and B\/Mod\.ba2/);
 });
 
 test('an archive directly in Data is listed by its file name and not reported', async () => {
@@ -395,7 +417,7 @@ test('an archive directly in Data is listed by its file name and not reported', 
   const attributes = result.instructions.filter((i) => i.type === 'attribute');
   assert.deepEqual(attributes,
     [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] }]);
-  assert.deepEqual(notifications.filter((n) => n.id === 'fallout76-ba2-subfolder'), []);
+  assert.deepEqual(notifications.filter((n) => n.id === 'fallout76-ba2-moved'), []);
 });
 
 test('non-.ini files are never touched', async () => {

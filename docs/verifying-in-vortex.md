@@ -29,6 +29,7 @@ what you did not check.
 | Update from 2.4.0 with XSCAL installed | A notification names it, its type becomes "Game Folder (DLL)", and deploying moves `dxgi.dll` out of `Data/` |
 | Install a mod whose `.ba2` is damaged (truncate a copy, or cut a record out of it) | Refused: an error names the mod and the file, nothing is deployed |
 | Install a mod whose `.ba2` the reader does not implement (another BA2 version) | The mod installs, and one warning says the archive could not be checked |
+| Install a mod that keeps its `.ba2` in a subfolder (with another top-level folder beside it) | The `.ba2` lands directly in `Data/`, and the install says where it went |
 | Launch the game | The executable Vortex picked exists (Steam or Game Pass) |
 
 ## What this matrix cannot cover

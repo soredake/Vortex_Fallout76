@@ -38,9 +38,9 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   event handlers.
 - `lib/game.js`: shared constants (game ids, INI paths, standard Data folders, settings
   keys, `MOD_TYPE_ROOT`).
-- `lib/installer.js`: install destinations (Data/ prefix, wrapper stripping), the
-  `ba2archives` and `rootDlls` attributes, the DLL conflict refusal, and keeping the
-  user's `.ini` files on update or reinstall.
+- `lib/installer.js`: install destinations (Data/ prefix, wrapper stripping, archives
+  moved out of subfolders of `Data/`), the `ba2archives` and `rootDlls` attributes, the
+  DLL conflict refusal, and keeping the user's `.ini` files on update or reinstall.
 - `lib/root-mod.js`: recognises mods that ship a root DLL and finds the DLLs an install
   would overwrite.
 - `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader and classifies a
