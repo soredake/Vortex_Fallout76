@@ -31,6 +31,14 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
   names is maintained, and an entry is never duplicated, including against a
   hand-written line that keeps `.swf`. Disabling or uninstalling a mod removes its
   line, and lines that belong to no installed mod are left untouched.
+- **UniMap support** — a UniMap map book mod installed through Vortex is added to
+  `Data/UniMapConfig.xml`. A map book is a `UniMap_MapBooks/*.xml` file shipped in the
+  mod archive (loose or inside a `.ba2`), and its entry includes the file path and
+  the number of pages read from the XML's `<Map Page="N">` elements. An entry is
+  never duplicated against the shipped sample or a hand-written line. Disabling or
+  uninstalling a mod removes its map books, and they stay removed after a deployment
+  restores UniMap's copy of the file. Entries that belong to no installed mod are
+  never touched.
 - **INI maintenance** — creates `Fallout76Custom.ini` when missing (including the
   `bInvalidateOlderFiles=1` line mods need) and rewrites `sResourceArchive2List`
   after every profile change and every deployment.
@@ -148,6 +156,11 @@ ChatMod.ba2
   of its `.ba2` files; the line is its file name without `.swf`. A mod that puts
   the file in a subfolder or somewhere else has to be added to `hudmodloader.ini`
   by hand, as HUDModLoader's own instructions say.
+- **A UniMap map book does not appear in `UniMapConfig.xml`.** The map book XML has to
+  be inside `UniMap_MapBooks/`, either loose in the mod archive or inside one of its
+  `.ba2` files. The entry includes the file path and the page count from the XML's
+  `<Map Page="N">` elements. A mod that puts the XML elsewhere has to be added to
+  `UniMapConfig.xml` by hand.
 
 ## Development
 

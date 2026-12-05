@@ -12,6 +12,7 @@ const { testForArchives, installAndRegisterArchives } = require('./lib/installer
 const { keepIniFilesBeforeRemoval, forgetUsedIniFiles } = require('./lib/ini-rescue');
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
 const { updateHudModLoaderIni, captureHudLinesForRemoval } = require('./lib/hudmodloader');
+const { updateUnimapConfig, captureUnimapEntriesForRemoval } = require('./lib/unimap');
 const { migrate200, migrateDllMods, migrateHudWidgets } = require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
 
@@ -36,16 +37,17 @@ function getActiveProfile(api) {
 
 /**
  * Refreshes everything this extension maintains for the game: the archive list in
- * Fallout76Custom.ini and the HUDModLoader widget list in Data/hudmodloader.ini.
+ * Fallout76Custom.ini, the HUDModLoader widget list in Data/hudmodloader.ini,
+ * and the UniMap map book list in Data/UniMapConfig.xml.
  *
- * The two files are independent: a missing or unreadable Fallout76Custom.ini does
- * not stop the HUD list from being maintained, and the HUD file only exists when
- * HUDModLoader is installed (see lib/hudmodloader.js).
+ * The three files are independent: a missing or unreadable Fallout76Custom.ini does
+ * not stop the other lists from being maintained.
  */
 function refreshManagedIniFiles(profile, api, { archiveList = true } = {}) {
   return Promise.all([
     archiveList ? updateArchiveList(profile, api) : undefined,
     updateHudModLoaderIni(api),
+    updateUnimapConfig(api),
   ]);
 }
 
@@ -178,8 +180,11 @@ function main(context) {
     // still exist now, and an uninstall is final, so its line in
     // Data/hudmodloader.ini has to be pruned from here (a replacement keeps the
     // mod, and its names are not pruned).
+    //
+    // UniMap map book entries are also remembered here for the same reason.
     context.api.onAsync('will-remove-mods', async (gameId, modIds, options) => {
       captureHudLinesForRemoval(context.api, gameId, modIds, options);
+      captureUnimapEntriesForRemoval(context.api, gameId, modIds, options);
       await keepIniFilesBeforeRemoval(context.api, gameId, modIds, options);
     });
 
