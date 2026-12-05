@@ -242,7 +242,20 @@ test('migrateHudWidgets records the widget names of staged archives', async () =
 
   assert.deepEqual(dispatched.map((action) =>
     [action.type, action.modId, action.key, action.value]), [
-    ['SET_MOD_ATTRIBUTE', 'hud', 'hudwidgets', ['HUDCondition']],
+    ['SET_MOD_ATTRIBUTE', 'hud', 'hudwidgets', ['HUDCondition.swf']],
+  ]);
+});
+
+test('migrateHudWidgets records HUD widgets shipped as loose files', async () => {
+  writeStaged('Loose HUD', ['interface/76RadioHud.swf', 'interface/hudmenu.swf']);
+  const { api } = makeDllApi({ loose: { id: 'loose', installationPath: 'Loose HUD' } });
+
+  await migrateHudWidgets(api, '2.5.0');
+
+  // The widget is loose in the staging folder, and HUDMenu belongs to the loader.
+  assert.deepEqual(dispatched.map((action) =>
+    [action.type, action.modId, action.key, action.value]), [
+    ['SET_MOD_ATTRIBUTE', 'loose', 'hudwidgets', ['76RadioHud.swf']],
   ]);
 });
 
