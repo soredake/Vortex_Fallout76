@@ -5,7 +5,7 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
-## [Unreleased]
+## [2.6.0] - 2026-12-05
 
 ### Added
 
