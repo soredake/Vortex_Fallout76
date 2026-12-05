@@ -82,25 +82,25 @@ test('findDeployedFileConflicts reports a file once and can leave the mod unname
   assert.deepEqual(conflicts, [{ file: 'textures/a.dds', name: undefined }]);
 });
 
-test('a plain mod whose file is already deployed warns and still installs', async () => {
+test('a plain mod whose file is already deployed refuses the install', async () => {
   const state = makeState({ mod1: MOD });
   const api = makeApi(state, {
     files: [{ relPath: 'interface/foo.swf', source: 'mod1', time: 1 }],
   });
 
-  const result = await runInstall(state, ['interface/foo.swf'], api);
+  await assert.rejects(runInstall(state, ['interface/foo.swf'], api),
+    (err) => err.constructor.name === 'UserCanceled');
 
-  assert.deepEqual(result.instructions.filter((instruction) => instruction.type === 'copy'),
-    [{ type: 'copy', source: 'interface/foo.swf', destination: 'interface/foo.swf' }]);
   assert.equal(api.notifications.length, 1);
   const [notification] = api.notifications;
-  assert.equal(notification.type, 'warning');
+  assert.equal(notification.type, 'error');
+  assert.equal(notification.title, 'Mod not installed');
   assert.equal(notification.id, 'fallout76-mod-file-conflicts');
   assert.match(notification.message, /interface\/foo\.swf is already provided by "Other HUD"/);
-  assert.match(notification.message, /load order decides which mod wins/);
+  assert.match(notification.message, /Disable the other mod and deploy/);
 });
 
-test('an update does not warn about the files of the version it replaces', async () => {
+test('an update does not refuse over the files of the version it replaces', async () => {
   const state = makeState({ mod1: { installationPath: 'mod1' } });
   const api = makeApi(state, {
     files: [{ relPath: 'interface/foo.swf', source: 'mod1', time: 1 }],
@@ -124,7 +124,7 @@ test('an unreadable deployment manifest does not fail the install', async () => 
   assert.equal(result.instructions.filter((instruction) => instruction.type === 'copy').length, 1);
 });
 
-test('a root DLL mod is checked by its own refusal, not the plain-file warning', async () => {
+test('a root DLL mod is checked by its own refusal, not the plain-file refusal', async () => {
   const state = makeState({ mod1: { installationPath: 'mod1' } });
   const api = makeApi(state, {
     files: [{ relPath: 'xscal.ini', source: 'mod1', time: 1 }],
@@ -143,7 +143,8 @@ test('the conflict message lists every file it found', () => {
 
   assert.match(message, /interface\/foo\.swf is already provided by "Other HUD"\./);
   assert.match(message, /textures\/a\.dds is already provided by another mod\./);
-  assert.match(message, /Add a load-order rule if this mod should win\./);
+  assert.match(message, /Two mods cannot provide the same file\./);
+  assert.match(message, /Disable the other mod and deploy/);
 
   const many = conflictMessage(Array.from({ length: 7 }, (_, index) => ({
     file: `textures/${index}.dds`,

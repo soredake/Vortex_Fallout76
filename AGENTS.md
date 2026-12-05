@@ -112,10 +112,10 @@ never by stubbing them per file.
   mod deploys to the game folder. (why:
   [invariants](docs/invariants.md#dll-mods-deploy-into-the-game-folder))
 - A plain mod is checked against Vortex's deployment manifest (`util.getManifest` for
-  the default type): a destination another mod already deploys is one warning naming
-  the file and mod, and the install proceeds, because Vortex resolves plain-file
-  overlaps by load order. Only root DLL conflicts are refused. (why:
-  [invariants](docs/invariants.md#plain-mod-conflicts-are-reported-not-refused))
+  the default type): a destination another mod already deploys refuses the install
+  (`util.UserCanceled` plus an error naming the files and mods), like a root DLL
+  conflict, because deployment would replace the other mod's file. (why:
+  [invariants](docs/invariants.md#plain-mod-conflicts-are-refused))
 - Never `require` anything under `third_party/`: go through `lib/ba2.js`. After changing
   the vendored source, the entry or `SOURCES`, run `npm run build:vendor`; the bundle is
   committed and hash-checked, and CI rebuilds it to prove the committed bytes match the

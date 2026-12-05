@@ -124,19 +124,19 @@ the mod root, or in the wrapper folder the installer strips) so it fixes exactly
 reinstall would. It only changes the type; the files move on the next deployment, which
 is why it notifies.
 
-## Plain mod conflicts are reported, not refused
+## Plain mod conflicts are refused
 
-A plain mod deploys into `Data/`, where two mods providing the same path is normal
-(texture and interface overhauls do it constantly) and Vortex resolves the overlap by
-load order. The install therefore only warns: `util.getManifest` for the default type
-names the mod that already deploys each shared file, and the warning says the install
-will proceed and load order decides. Refusing would make normal mod combinations
-uninstallable, which is why only root DLL conflicts (where the game loads one file and
-the losing mod silently does nothing) are refused.
+Two plain mods that provide the same path cannot both work: `Data/` holds one file, so
+deploying the second replaces the first mod's file and the first mod silently stops
+doing what it did. The install is therefore refused, not left to load order:
+`util.getManifest` for the default type names the mod that already deploys each shared
+file, and the error says to disable that mod, deploy so its file is removed, and then
+install this mod again. The mod being replaced is excluded, so updating or reinstalling
+is not blocked by its own files.
 
 The manifest is a best-effort record and may be missing or stale, so a read failure is
-logged and skipped rather than failing the install, and a source with no matching mod
-record is reported without a name.
+logged and skipped rather than failing an otherwise valid install, and a source with
+no matching mod record is reported without a name.
 
 ## The BA2 reader is vendored and bundled
 

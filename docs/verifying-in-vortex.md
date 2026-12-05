@@ -33,7 +33,7 @@ what you did not check.
 | Update a mod that deploys into the game folder (XSCAL) with its `.ini` edited | The edited `xscal.ini` beside `Fallout76.exe` is still there with your content |
 | Install a mod shipping `dxgi.dll` (XSCAL) | Files land in the game folder, not `Data/`; the mod shows the "Game Folder (DLL)" type |
 | Install a second mod shipping `dxgi.dll` (ZFE) | Refused: notification names the other mod and says to disable it and deploy first |
-| Install a plain mod that ships a file another deployed mod already has | Warning names the file and the other mod; the mod installs, and Vortex's load order decides the winner |
+| Install a plain mod that ships a file another deployed mod already has | Refused: an error names the file and the other mod and says to disable it and deploy first |
 | Update from 2.4.0 with XSCAL installed | A notification names it, its type becomes "Game Folder (DLL)", and deploying moves `dxgi.dll` out of `Data/` |
 | Install a mod whose `.ba2` is damaged (truncate a copy, or cut a record out of it) | Refused: an error names the mod and the file, nothing is deployed |
 | Install a mod whose `.ba2` the reader does not implement (another BA2 version) | The mod installs, and one warning says the archive could not be checked |
