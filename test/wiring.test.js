@@ -38,8 +38,9 @@ test('main registers the game, installer, migration, settings and reducer', asyn
   assert.equal(await test([]), false, 'never claims a mod on its own');
   assert.equal(options.name, 'Game Folder (DLL)');
 
-  // One per shipped repair: ba2archives (2.0.0) and the game-folder DLL type (2.5.0).
-  assert.equal(calls.migrations.length, 2);
+  // One per shipped repair: ba2archives (2.0.0), the game-folder DLL type (2.5.0)
+  // and HUD widget names (2.6.0).
+  assert.equal(calls.migrations.length, 3);
   calls.migrations.forEach((migration) => assert.equal(typeof migration, 'function'));
   assert.equal(calls.settings.length, 1);
   assert.deepEqual(calls.reducers[0][0], ['settings', 'fallout76']);
@@ -56,6 +57,8 @@ test('once() subscribes to the events that keep the archive list fresh', async (
   assert.equal(typeof calls.events['profile-did-change'], 'function');
   assert.equal(typeof calls.asyncHandlers['did-deploy'], 'function');
   assert.equal(typeof calls.asyncHandlers['will-remove-mods'], 'function');
+  // `will-remove-mods` also remembers HUD widget names of uninstalled mods, so the
+  // one handler does both jobs (Vortex awaits this listener).
   // Vortex emits `did-install-mod` with `events.emit`, not `emitAndAwait`; an onAsync
   // listener for it makes Vortex show "Invalid event handler" after every install.
   assert.equal(typeof calls.events['did-install-mod'], 'function');

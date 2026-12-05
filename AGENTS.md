@@ -45,6 +45,9 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   would overwrite.
 - `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader and classifies a
   failure as damage or as a limitation of the reader (see the rule below).
+- `lib/hudmodloader.js`: maintains `Data/hudmodloader.ini` from the `hudwidgets`
+  attribute the installer records, which holds the `interface/*.swf` names of the
+  mod's archives; it also remembers the names of uninstalled mods.
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files before Vortex undeploys it.
 - `lib/custom-ini.js`: owns `Fallout76Custom.ini` (creation, `sResourceArchive2List`,
   serialized writes, one-time `.bak`).
@@ -139,6 +142,10 @@ never by stubbing them per file.
 - Xbox package ID: `BethesdaSoftworks.Fallout76-PC`.
 - The default mod-data folder is `Data`.
 - Fallout 76 archive files use `.ba2`.
+- HUDModLoader widget names come from the mod's own `.ba2` archives
+  (`interface/<name>.swf`), never from a table of mod names in code. The installer
+  records them as `hudwidgets`; `migrateHudWidgets` backfills mods installed before
+  2.6.0, and the loader's own framework SWFs are not widgets.
 - Standard Data subfolders include `interface`, `meshes`, `music`, `scripts`, `sound`,
   `strings`, `textures`, `materials`, `programs`, `video`, and `vis`; their internal
   structure must be retained.

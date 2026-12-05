@@ -13,6 +13,10 @@ what you did not check.
 | Disable it, toggle off | Its archives are removed, every other entry survives |
 | Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
 | HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
+| Install a HUD mod (e.g. BuffsMeter) | Its widget name appears in `Data/hudmodloader.ini` |
+| Uninstall that HUD mod and deploy | The line is removed, and stays removed after the deployment restores HUDModLoader's ini |
+| Update from 2.5.0 with HUD mods installed | Their widget names appear on the first start after updating |
+| Hand-written line in `hudmodloader.ini` | Preserved, including a missing trailing newline or a BOM |
 | `mod-order.txt` names only HUDModLoader | `HUDModLoader.ba2` is the last entry |
 | Deploy without a profile change | List still matches the enabled mods |
 | Switch to another profile without deploying | List matches the newly active profile |

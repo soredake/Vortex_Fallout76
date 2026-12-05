@@ -5,6 +5,19 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Added
+
+- HUD mods installed through Vortex are added to `Data/hudmodloader.ini`, the list
+  of widgets HUDModLoader loads. The widget names are read from the mod's own `.ba2`
+  archives (`interface/*.swf`), so a new HUD mod works without an extension update
+  and no table of mod names has to be maintained; the loader's own files are left
+  out. Uninstalling a mod removes its line, and the line stays gone after a
+  deployment restores HUDModLoader's copy of the file. Lines that belong to no
+  installed mod are never touched. Mods installed by an earlier version are filled
+  in once on the first start after updating.
+
 ## [2.5.0] - 2026-12-04
 
 ### Fixed

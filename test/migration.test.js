@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { install, createStubModules } = require('./helpers/vortex-stub');
+const { writeGnrlArchive } = require('./helpers/ba2-fixture');
 
 const baseVortexApi = createStubModules()['vortex-api'];
 
@@ -33,7 +34,8 @@ const stub = install({
   },
 });
 
-const { migrate200, migrateDllMods } = require(path.join(__dirname, '..', 'lib', 'migration.js'));
+const { migrate200, migrateDllMods, migrateHudWidgets } =
+  require(path.join(__dirname, '..', 'lib', 'migration.js'));
 
 test.after(() => stub.restore());
 
@@ -224,4 +226,74 @@ test('migrate200 does nothing when there is no managed install to migrate', asyn
   await withTimeout(migrate200(makeApi({ mods: {} }), '1.9.0'));
 
   assert.deepEqual(walked, []);
+});
+
+test('migrateHudWidgets records the widget names of staged archives', async () => {
+  // The archive lives in a subfolder, as some mods package it; the staging folder is
+  // the only place the names can be read from for an existing install.
+  writeGnrlArchive(path.join(staging, 'HUD Mod', 'Archives', 'HUDCondition.ba2'), [
+    { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
+    { path: 'interface/hudmenu.swf', data: Buffer.from('swf') },
+    { path: 'meshes/hud.nif', data: Buffer.from('nif') },
+  ]);
+  const { api } = makeDllApi({ hud: { id: 'hud', installationPath: 'HUD Mod' } });
+
+  await migrateHudWidgets(api, '2.5.0');
+
+  assert.deepEqual(dispatched.map((action) =>
+    [action.type, action.modId, action.key, action.value]), [
+    ['SET_MOD_ATTRIBUTE', 'hud', 'hudwidgets', ['HUDCondition']],
+  ]);
+});
+
+test('migrateHudWidgets skips a mod that deploys into the game folder', async () => {
+  writeStaged('XSCAL', ['dxgi.dll']);
+  writeGnrlArchive(path.join(staging, 'XSCAL', 'HUDCondition.ba2'), [
+    { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
+  ]);
+  const { api } = makeDllApi({ xscal: { id: 'xscal', installationPath: 'XSCAL' } });
+
+  await migrateHudWidgets(api, '2.5.0');
+
+  // The game loads neither archives nor their HUD widgets from the game folder.
+  assert.deepEqual(dispatched, []);
+});
+
+test('migrateHudWidgets skips mods that already carry the attribute', async () => {
+  writeGnrlArchive(path.join(staging, 'Known', 'HUD.ba2'), [
+    { path: 'interface/OldWidget.swf', data: Buffer.from('swf') },
+  ]);
+  const { api } = makeDllApi({
+    known: {
+      id: 'known',
+      installationPath: 'Known',
+      attributes: { hudwidgets: ['OldWidget'] },
+    },
+  });
+
+  await migrateHudWidgets(api, '2.5.0');
+
+  assert.deepEqual(dispatched, []);
+});
+
+test('migrateHudWidgets does nothing on versions that already record widgets', async () => {
+  writeGnrlArchive(path.join(staging, 'HUD Mod', 'HUDCondition.ba2'), [
+    { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
+  ]);
+  const { api } = makeDllApi({ hud: { id: 'hud', installationPath: 'HUD Mod' } });
+
+  await migrateHudWidgets(api, '2.6.0');
+
+  assert.deepEqual(dispatched, []);
+});
+
+test('migrateHudWidgets leaves a mod with an unreadable archive unrecorded', async () => {
+  const broken = path.join(staging, 'Broken', 'Broken.ba2');
+  nodeFs.mkdirSync(path.dirname(broken), { recursive: true });
+  nodeFs.writeFileSync(broken, Buffer.alloc(64, 0));
+  const { api } = makeDllApi({ broken: { id: 'broken', installationPath: 'Broken' } });
+
+  await migrateHudWidgets(api, '2.5.0');
+
+  assert.deepEqual(dispatched, []);
 });

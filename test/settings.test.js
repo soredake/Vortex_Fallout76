@@ -14,10 +14,11 @@ const {
 } = require(path.join(__dirname, '..', 'lib', 'settings.js'));
 test.after(() => stub.restore());
 
-test('both toggles default to on', () => {
+test('both toggles default to on and nothing is pruned yet', () => {
   assert.deepEqual(settingsReducer.defaults, {
     removeDisabledArchives: true,
     keepIniOnUpdate: true,
+    hudModLoaderPrunedLines: [],
   });
 });
 

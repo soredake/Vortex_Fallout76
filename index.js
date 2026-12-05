@@ -11,7 +11,8 @@ const { findGame, findExecutable } = require('./lib/discovery');
 const { testForArchives, installAndRegisterArchives } = require('./lib/installer');
 const { keepIniFilesBeforeRemoval, forgetUsedIniFiles } = require('./lib/ini-rescue');
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
-const { migrate200, migrateDllMods } = require('./lib/migration');
+const { updateHudModLoaderIni, captureHudLinesForRemoval } = require('./lib/hudmodloader');
+const { migrate200, migrateDllMods, migrateHudWidgets } = require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
 
 // A deployment touches many mods at once, so profile changes arrive in bursts.
@@ -33,30 +34,41 @@ function getActiveProfile(api) {
   return profileById(api, selectors.activeProfileId(api.store.getState()));
 }
 
-async function refreshArchiveList(api) {
-  const profile = getActiveProfile(api);
-  if (!profile) return;
-  await updateArchiveList(profile, api);
+/**
+ * Refreshes everything this extension maintains for the game: the archive list in
+ * Fallout76Custom.ini and the HUDModLoader widget list in Data/hudmodloader.ini.
+ *
+ * The two files are independent: a missing or unreadable Fallout76Custom.ini does
+ * not stop the HUD list from being maintained, and the HUD file only exists when
+ * HUDModLoader is installed (see lib/hudmodloader.js).
+ */
+function refreshManagedIniFiles(profile, api, { archiveList = true } = {}) {
+  return Promise.all([
+    archiveList ? updateArchiveList(profile, api) : undefined,
+    updateHudModLoaderIni(api),
+  ]);
 }
 
 /**
  * Runs when Fallout 76 becomes the managed game: makes sure
- * Fallout76Custom.ini exists, then brings sResourceArchive2List in line with the
- * installed mods.
+ * Fallout76Custom.ini exists, then brings sResourceArchive2List and
+ * Data/hudmodloader.ini in line with the installed mods.
  */
 async function onGameModeActivated(gameId, api) {
   if (gameId !== GAME_ID) return;
 
   const iniReady = await ensureCustomINI(api);
-  if (iniReady) await refreshArchiveList(api);
+  const profile = getActiveProfile(api);
+  if (profile) await refreshManagedIniFiles(profile, api, { archiveList: iniReady });
 }
 
-function debouncedArchiveListUpdate(previous, current, api) {
+function debouncedIniUpdate(previous, current, api) {
   const changedProfile = getChangedProfile(previous, current);
   if (!changedProfile || !changedProfile.modState || changedProfile.gameId !== GAME_ID) {
     return;
   }
-  updateArchiveList(changedProfile, api);
+  refreshManagedIniFiles(changedProfile, api)
+    .catch((err) => log('warn', 'Could not refresh the Fallout 76 INI files', err));
 }
 
 function main(context) {
@@ -109,6 +121,7 @@ function main(context) {
   // Mods installed before DLL support are Data/ mods, so their dxgi.dll sits where
   // the game never loads it; the repair switches them to the game-folder type.
   context.registerMigration((oldVersion) => migrateDllMods(context.api, oldVersion));
+  context.registerMigration((oldVersion) => migrateHudWidgets(context.api, oldVersion));
 
   // Settings panel, visible only while Fallout 76 is the active game.
   context.registerSettings('Mods', Settings, undefined, () => {
@@ -127,7 +140,7 @@ function main(context) {
     context.api.onStateChange(['persistent', 'profiles'], (previous, current) => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(
-        () => debouncedArchiveListUpdate(previous, current, context.api),
+        () =>           debouncedIniUpdate(previous, current, context.api),
         PROFILE_CHANGE_DEBOUNCE_MS);
     });
 
@@ -145,7 +158,7 @@ function main(context) {
       if (!profileId) return undefined;
 
       const profile = profileById(context.api, profileId);
-      return profile ? updateArchiveList(profile, context.api) : undefined;
+      return profile ? refreshManagedIniFiles(profile, context.api) : undefined;
     });
 
     // Deployments ("Apply" or automatic) don't change the profile, so the
@@ -153,15 +166,22 @@ function main(context) {
     // once deployment has finished, which is the cue to refresh the archive list.
     context.api.onAsync('did-deploy', async (profileId) => {
       const profile = profileById(context.api, profileId);
-      if (profile) await updateArchiveList(profile, context.api);
+      if (profile) await refreshManagedIniFiles(profile, context.api);
     });
 
     // Replacing a mod undeploys the old version before the new archive is
     // installed, which would delete the .ini files the user edited. Vortex emits
     // this before that undeployment, so the files are still readable here. It is
     // awaited, so the copies are on disk before the installer runs.
-    context.api.onAsync('will-remove-mods', (gameId, modIds, options) =>
-      keepIniFilesBeforeRemoval(context.api, gameId, modIds, options));
+    //
+    // The same event is where HUD widget names are remembered: the mod records
+    // still exist now, and an uninstall is final, so its line in
+    // Data/hudmodloader.ini has to be pruned from here (a replacement keeps the
+    // mod, and its names are not pruned).
+    context.api.onAsync('will-remove-mods', async (gameId, modIds, options) => {
+      captureHudLinesForRemoval(context.api, gameId, modIds, options);
+      await keepIniFilesBeforeRemoval(context.api, gameId, modIds, options);
+    });
 
     // The copies that install used are dropped only once Vortex reports success: a
     // failed install leaves the old mod removed, so they are all that is left.
