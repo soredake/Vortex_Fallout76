@@ -14,6 +14,8 @@ const baseVortexApi = createStubModules()['vortex-api'];
 const walked = [];
 const dispatched = [];
 let failWalkFor = null;
+// The files the walk reports; null means the fixed set the older cases expect.
+let stagedFiles = null;
 
 const stub = install({
   'vortex-api': {
@@ -26,6 +28,10 @@ const stub = install({
         if (failWalkFor && dir.endsWith(failWalkFor)) {
           throw new Error('staging folder is gone');
         }
+        if (stagedFiles) {
+          for (const file of stagedFiles) callback(path.join(dir, file));
+          return;
+        }
         callback(path.join(dir, 'MyMod.ba2'));
         callback(path.join(dir, 'Archives', 'Nested.ba2'));
         callback(path.join(dir, 'textures', 'foo.dds'));
@@ -34,7 +40,7 @@ const stub = install({
   },
 });
 
-const { migrate200, migrateDllMods, migrateHudWidgets } =
+const { migrate200, migrateDllMods, migrateHudWidgets, migrateUnimapBooks } =
   require(path.join(__dirname, '..', 'lib', 'migration.js'));
 
 test.after(() => stub.restore());
@@ -45,6 +51,7 @@ test.beforeEach(() => {
   walked.length = 0;
   dispatched.length = 0;
   failWalkFor = null;
+  stagedFiles = null;
   staging = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-dll-migration-'));
 });
 
@@ -307,6 +314,89 @@ test('migrateHudWidgets leaves a mod with an unreadable archive unrecorded', asy
   const { api } = makeDllApi({ broken: { id: 'broken', installationPath: 'Broken' } });
 
   await migrateHudWidgets(api, '2.5.0');
+
+  assert.deepEqual(dispatched, []);
+});
+
+// A staged map book: the XML file of a book, with the pages it holds.
+function writeMapBook(modFolder, file, pages) {
+  const target = path.join(staging, modFolder, file);
+  nodeFs.mkdirSync(path.dirname(target), { recursive: true });
+  const maps = [];
+  for (let page = 1; page <= pages; page += 1) {
+    maps.push(`  <Map Page="${page}"><Texture>Map${page}.dds</Texture></Map>`);
+  }
+  nodeFs.writeFileSync(target,
+    `<UniMap>\n <MapBook>\n${maps.join('\n')}\n </MapBook>\n</UniMap>\n`, 'utf8');
+}
+
+test('migrateUnimapBooks records the map books of an installed mod', async () => {
+  writeMapBook('Map Mod', 'UniMap_MapBooks/MyMap.xml', 2);
+  stagedFiles = ['UniMap_MapBooks/MyMap.xml'];
+  const { api } = makeDllApi({ mapmod: { id: 'mapmod', installationPath: 'Map Mod' } });
+
+  await migrateUnimapBooks(api, '2.5.0');
+
+  assert.deepEqual(dispatched.map((action) =>
+    [action.type, action.modId, action.key, action.value]), [
+    ['SET_MOD_ATTRIBUTE', 'mapmod', 'unimapbooks', [{ name: 'MyMap.xml', pages: 2 }]],
+  ]);
+});
+
+test('migrateUnimapBooks finds a book the mod shipped under a Data folder', async () => {
+  writeMapBook('Map Mod', 'Data/UniMap_MapBooks/MyMap.xml', 3);
+  stagedFiles = ['Data/UniMap_MapBooks/MyMap.xml'];
+  const { api } = makeDllApi({ mapmod: { id: 'mapmod', installationPath: 'Map Mod' } });
+
+  await migrateUnimapBooks(api, '2.5.0');
+
+  assert.deepEqual(dispatched[0].value, [{ name: 'MyMap.xml', pages: 3 }]);
+});
+
+test('migrateUnimapBooks ignores files outside the UniMap_MapBooks folder', async () => {
+  writeMapBook('Map Mod', 'textures/Map.xml', 1);
+  stagedFiles = ['textures/Map.xml'];
+  const { api } = makeDllApi({ mapmod: { id: 'mapmod', installationPath: 'Map Mod' } });
+
+  await migrateUnimapBooks(api, '2.5.0');
+
+  assert.deepEqual(dispatched, []);
+});
+
+test('migrateUnimapBooks skips a mod that deploys into the game folder', async () => {
+  writeStaged('XSCAL', ['dxgi.dll']);
+  writeMapBook('XSCAL', 'UniMap_MapBooks/MyMap.xml', 1);
+  stagedFiles = ['UniMap_MapBooks/MyMap.xml'];
+  const { api } = makeDllApi({ xscal: { id: 'xscal', installationPath: 'XSCAL' } });
+
+  await migrateUnimapBooks(api, '2.5.0');
+
+  // The game loads neither archives nor their map books from the game folder.
+  assert.deepEqual(dispatched, []);
+});
+
+test('migrateUnimapBooks skips mods that already carry the attribute', async () => {
+  writeMapBook('Known', 'UniMap_MapBooks/MyMap.xml', 1);
+  stagedFiles = ['UniMap_MapBooks/MyMap.xml'];
+  const { api } = makeDllApi({
+    known: {
+      id: 'known',
+      installationPath: 'Known',
+      attributes: { unimapbooks: [{ name: 'MyMap.xml', pages: 1 }] },
+    },
+  });
+
+  await migrateUnimapBooks(api, '2.5.0');
+
+  assert.deepEqual(dispatched, []);
+});
+
+test('migrateUnimapBooks does nothing on versions that already record books', async () => {
+  writeMapBook('Map Mod', 'UniMap_MapBooks/MyMap.xml', 1);
+  stagedFiles = ['UniMap_MapBooks/MyMap.xml'];
+  const { api } = makeDllApi({ mapmod: { id: 'mapmod', installationPath: 'Map Mod' } });
+
+  await migrateUnimapBooks(api, '2.6.0');
 
   assert.deepEqual(dispatched, []);
 });

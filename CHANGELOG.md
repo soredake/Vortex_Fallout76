@@ -22,14 +22,14 @@ dump of commit subjects.
   with a message naming the file and the mod that provides it. Deploying it would
   replace the first mod's file; disable that mod and deploy, then install again.
 - UniMap map books installed through Vortex are added to `Data/UniMapConfig.xml`.
-  A map book is a `UniMap_MapBooks/*.xml` file shipped in the mod archive (loose or
-  inside a `.ba2`), and its entry includes the file path and the number of pages
-  read from the XML's `<Map Page="N">` elements. An entry is never duplicated
-  against the shipped sample or a hand-written line. Disabling or uninstalling a mod
-  removes its map books, and they stay removed after a deployment restores UniMap's
-  copy of the file. Entries that belong to no installed mod are never touched.
-  Mods installed by an earlier version will work immediately; their map books are
-  read from the staged files on the next install or profile refresh.
+  A map book is a `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and
+  its entry is the `<MapBook>` element with the file path and the number of pages
+  read from the XML's `<Map Page="N">` elements. An entry is never duplicated against
+  the shipped sample or a hand-written entry. Disabling or uninstalling a mod removes
+  its map books, and they stay removed after a deployment restores UniMap's copy of
+  the file. Entries that belong to no installed mod are never touched. Mods installed
+  by an earlier version have their map books read from the staged files on the first
+  start after updating, so they work without a reinstall.
 
 ### Changed
 

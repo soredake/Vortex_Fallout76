@@ -50,6 +50,10 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   attribute the installer records, which holds the `interface/*.swf` file names a
   mod ships loose or inside its archives; it also remembers the names of uninstalled
   mods and drops the lines of disabled ones.
+- `lib/unimap.js`: maintains `Data/UniMapConfig.xml` from the `unimapbooks`
+  attribute the installer records, which holds the `UniMap_MapBooks/*.xml` files a
+  mod ships and their page counts; it also remembers the books of uninstalled mods
+  and drops the entries of disabled ones.
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`
   before Vortex undeploys it.
 - `lib/custom-ini.js`: owns `Fallout76Custom.ini` (creation, `sResourceArchive2List`,
@@ -57,7 +61,8 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
 - `lib/mod-order.js`: reads `mod-order.txt` and moves its archives to the end of the list.
 - `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net).
 - `lib/settings.js`: settings reducer and the Mods-page toggles.
-- `lib/migration.js`: the 2.0.0 `ba2archives` backfill and the 2.5.0 DLL mod-type repair.
+- `lib/migration.js`: the 2.0.0 `ba2archives` backfill, the 2.5.0 DLL mod-type
+  repair and the 2.6.0 HUD widget and UniMap map book backfills.
 - `third_party/ba2-toolkit`: vendored GPL-3.0 source; `VENDORED.md` has provenance and the
   update steps.
 - `scripts/build-vendor.js`: esbuild build of the bundled CommonJS reader.
@@ -158,6 +163,13 @@ never by stubbing them per file.
   older line with `.swf` is the same widget and must not be added twice. The
   installer records the names as `hudwidgets`; `migrateHudWidgets` backfills mods
   installed before 2.6.0; and the loader's own framework SWFs are not widgets.
+- UniMap map books are listed in `Data/UniMapConfig.xml`, which is XML and not an INI:
+  the books live in the `<MapBooks>` element, and each one is a `<MapBook>` element
+  with its page count in the `<MapPages>` element that follows it. A book is an
+  `.xml` file in `UniMap_MapBooks/`, shipped loose in the mod archive, and its page
+  count is the highest `<Map Page="N">` number in it. The installer records the books
+  as `unimapbooks`; `migrateUnimapBooks` backfills mods installed before 2.6.0.
+  `<MapBooksPitt>` (The Pitt) is a list of its own and is left alone.
 - Standard Data subfolders include `interface`, `meshes`, `music`, `scripts`, `sound`,
   `strings`, `textures`, `materials`, `programs`, `video`, and `vis`; their internal
   structure must be retained.

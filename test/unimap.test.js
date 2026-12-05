@@ -2,11 +2,13 @@
 
 // Tests for the UniMap integration (Data/UniMapConfig.xml).
 //
-// The map book info comes from the mods' own UniMap_MapBooks/ XML files,
-// so most cases build a mod with the `unimapbooks` attribute the installer
-// records, and the installer cases read a real XML fixture. Everything runs
-// in plain Node: index.js is loaded with stubbed Vortex modules
-// (test/helpers) and the game folder is a temporary directory.
+// The file is XML: the books live in the <MapBooks> element, and each one is a
+// <MapBook> element with its page count in the <MapPages> element that follows
+// it. The map book info comes from the mods' own UniMap_MapBooks/ XML files, so
+// most cases build a mod with the `unimapbooks` attribute the installer
+// records, and the installer cases read a real XML fixture. Everything runs in
+// plain Node: index.js is loaded with stubbed Vortex modules (test/helpers) and
+// the game folder is a temporary directory.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -41,18 +43,32 @@ test.afterEach(() => {
 
 const UNIMAP_CONFIG_PATH = () => path.join(gamePath, 'Data', 'UniMapConfig.xml');
 
-// What UniMap ships: sample entries in MapBooks and MapPages sections.
+// What UniMap ships: the sample book, the sample Pitt book and the settings.
+// The books are on a line of their own, indented one level deeper than the
+// element that holds them.
 const SHIPPED_CONFIG = [
-  '[Archive]',
-  'sResourceArchive2List=UniMap.ba2,UniMapSampleMap4K.ba2',
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<UniMap Creator="Unikko" Site="https://www.nexusmods.com/fallout76/mods/1534" Ver="1">',
   '',
-  '[MapBooks]',
-  '<MapBook Book="1">UniMap_MapBooks\\SampleMap.xml</MapBook>',
+  ' <UniMapVersion>1.3</UniMapVersion>',
   '',
-  '[MapPages]',
-  '<MapPages Book="1">2</MapPages>',
+  ' <MapBooks>',
+  '  <MapBook Book="1">UniMap_MapBooks\\MapBookSample.xml</MapBook><MapPages Book="1">2</MapPages>',
+  ' </MapBooks>',
   '',
-].join('\r\n') + '\r\n';
+  ' <MapBooksPitt>',
+  '  <MapBookPitt Book="1">UniMap_MapBooks\\MapBookPittSample.xml</MapBookPitt><MapPagesPitt Book="1">1</MapPagesPitt>',
+  ' </MapBooksPitt>',
+  '',
+  ' <Settings>',
+  '  <Display>',
+  '   <DispMapBookName>yes</DispMapBookName>',
+  '  </Display>',
+  ' </Settings>',
+  '',
+  '</UniMap>',
+  '',
+].join('\r\n');
 
 function writeConfig(content) {
   nodeFs.writeFileSync(UNIMAP_CONFIG_PATH(), content, 'utf8');
@@ -102,23 +118,27 @@ function makeApi(state, notifications = []) {
 
 test('parseMapBookXml finds the highest page number', () => {
   const xml = [
-    '<MapBook>',
-    '  <Map Page="1"/>',
-    '  <Map Page="2"/>',
-    '  <Map Page="5"/>',
-    '  <Map Page="3"/>',
-    '</MapBook>',
+    '<UniMap>',
+    ' <MapBook>',
+    '  <Map Page="1">',
+    '   <Texture>Default.dds</Texture>',
+    '  </Map>',
+    '  <Map Page="2">',
+    '   <Texture>Military.dds</Texture>',
+    '  </Map>',
+    ' </MapBook>',
+    '</UniMap>',
   ].join('\n');
-  assert.equal(unimap.parseMapBookXml(xml), 5);
+  assert.equal(unimap.parseMapBookXml(xml), 2);
 });
 
 test('parseMapBookXml handles single page', () => {
-  const xml = '<MapBook><Map Page="1"/></MapBook>';
+  const xml = '<UniMap><MapBook><Map Page="1"/></MapBook></UniMap>';
   assert.equal(unimap.parseMapBookXml(xml), 1);
 });
 
 test('parseMapBookXml returns 0 for no pages', () => {
-  const xml = '<MapBook><Other/></MapBook>';
+  const xml = '<UniMap><MapBook><Other/></MapBook></UniMap>';
   assert.equal(unimap.parseMapBookXml(xml), 0);
 });
 
@@ -144,25 +164,33 @@ test('normalizeMapBookName strips path, extension and normalizes', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Reading config sections
+// Reading the config
 // ---------------------------------------------------------------------------
 
-test('extractMapBookEntries reads entries from MapBooks section', () => {
-  const doc = unimap.readUnimapConfig(SHIPPED_CONFIG);
-  const entries = unimap.extractMapBookEntries(doc);
-  assert.deepEqual(entries, [{ bookNumber: 1, fileName: 'UniMap_MapBooks\\SampleMap.xml' }]);
+test('extractMapBookEntries reads the books of the MapBooks element', () => {
+  const entries = unimap.extractMapBookEntries(SHIPPED_CONFIG);
+  assert.deepEqual(entries, [
+    { bookNumber: 1, fileName: 'UniMap_MapBooks\\MapBookSample.xml' },
+  ]);
 });
 
-test('extractMapPagesEntries reads entries from MapPages section', () => {
-  const doc = unimap.readUnimapConfig(SHIPPED_CONFIG);
-  const entries = unimap.extractMapPagesEntries(doc);
+test('extractMapPagesEntries reads the page counts', () => {
+  const entries = unimap.extractMapPagesEntries(SHIPPED_CONFIG);
   assert.deepEqual(entries, [{ bookNumber: 1, pages: 2 }]);
 });
 
-test('extractMapBookEntries returns empty for missing section', () => {
-  const config = '[Archive]\nsResourceArchive2List=\n';
-  const doc = unimap.readUnimapConfig(config);
-  assert.deepEqual(unimap.extractMapBookEntries(doc), []);
+test('the Pitt books are a list of their own and are not read as books', () => {
+  // <MapBookPitt> and <MapPagesPitt> belong to <MapBooksPitt>.
+  assert.deepEqual(unimap.extractMapBookEntries(SHIPPED_CONFIG).length, 1);
+  assert.ok(!SHIPPED_CONFIG.includes('MapBookPittSample.xml')
+    || !unimap.extractMapBookEntries(SHIPPED_CONFIG)
+      .some((entry) => entry.fileName.includes('Pitt')));
+});
+
+test('extractMapBookEntries returns empty for a file without a MapBooks element', () => {
+  const config = '<?xml version="1.0" encoding="UTF-8"?>\n<UniMap>\n</UniMap>\n';
+  assert.deepEqual(unimap.extractMapBookEntries(config), []);
+  assert.deepEqual(unimap.extractMapPagesEntries(config), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -173,45 +201,96 @@ test('addUnimapEntries adds a missing map book', () => {
   const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 3 }]);
 
   assert.equal(result.addedBooks.length, 1);
-  assert.equal(result.addedBooks[0].fileName, 'MyMap.xml');
+  assert.equal(result.addedBooks[0].fileName, 'UniMap_MapBooks\\MyMap.xml');
   assert.equal(result.addedBooks[0].bookNumber, 2);
   assert.equal(result.addedPages[0].pages, 3);
 
-  const content = result.content;
-  assert.ok(content.includes('<MapBook Book="2">UniMap_MapBooks\\MyMap.xml</MapBook>'));
-  assert.ok(content.includes('<MapPages Book="2">3</MapPages>'));
+  assert.ok(result.content.includes(
+    '<MapBook Book="2">UniMap_MapBooks\\MyMap.xml</MapBook><MapPages Book="2">3</MapPages>'));
 });
 
-test('addUnimapEntries does not duplicate an entry', () => {
-  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'SampleMap.xml', pages: 2 }]);
+test('addUnimapEntries puts the new book inside the MapBooks element', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 3 }]);
+
+  const books = result.content.slice(result.content.indexOf('<MapBooks>'));
+  const booksEnd = books.indexOf('</MapBooks>');
+  assert.ok(books.indexOf('MyMap.xml') < booksEnd,
+    'the new book has to be inside <MapBooks>');
+  assert.ok(result.content.includes('</UniMap>'), 'the rest of the file stays');
+});
+
+test('addUnimapEntries keeps the indentation of the books around it', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 3 }]);
+
+  assert.ok(result.content.includes(
+    '\r\n  <MapBook Book="2">UniMap_MapBooks\\MyMap.xml</MapBook>'
+    + '<MapPages Book="2">3</MapPages>\r\n'));
+});
+
+test('addUnimapEntries leaves the rest of the file alone', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 3 }]);
+
+  // Everything but the new line is the file that was there.
+  const before = SHIPPED_CONFIG.replace(/\r\n$/, '');
+  const after = result.content.replace(/\r\n$/, '').split('\r\n');
+  const added = after.filter((line) => !before.includes(line));
+  assert.equal(added.length, 1);
+  assert.ok(added[0].includes('MyMap.xml'));
+});
+
+test('addUnimapEntries does not duplicate the shipped sample', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MapBookSample.xml', pages: 2 }]);
 
   assert.equal(result.addedBooks.length, 0);
   assert.equal(result.content, SHIPPED_CONFIG);
 });
 
-test('addUnimapEntries uses next available book number', () => {
-  const config = SHIPPED_CONFIG.replace('Book="1"', 'Book="5"');
-  const result = unimap.addUnimapEntries(config, [{ name: 'MyMap.xml', pages: 1 }]);
+test('addUnimapEntries does not duplicate a book it already listed', () => {
+  const once = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 3 }]);
+  const twice = unimap.addUnimapEntries(once.content, [{ name: 'MyMap.xml', pages: 3 }]);
 
-  assert.equal(result.addedBooks[0].bookNumber, 1);
+  assert.equal(twice.addedBooks.length, 0);
+  assert.equal(twice.content, once.content);
 });
 
-test('addUnimapEntries creates sections when missing', () => {
-  const config = '[Archive]\nsResourceArchive2List=UniMap.ba2\n';
-  const result = unimap.addUnimapEntries(config, [{ name: 'MyMap.xml', pages: 1 }]);
+test('addUnimapEntries takes the next free book number', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 1 }]);
 
-  assert.ok(result.content.includes('[MapBooks]'));
-  assert.ok(result.content.includes('[MapPages]'));
-  assert.ok(result.content.includes('<MapBook Book="1">UniMap_MapBooks\\MyMap.xml</MapBook>'));
-  assert.ok(result.content.includes('<MapPages Book="1">1</MapPages>'));
+  // The sample holds number 1, so the new book is number 2.
+  assert.equal(result.addedBooks[0].bookNumber, 2);
 });
 
-test('removeUnimapEntries removes the named entry', () => {
-  const result = unimap.removeUnimapEntries(SHIPPED_CONFIG, [{ name: 'SampleMap.xml' }]);
+test('addUnimapEntries leaves a book without a known page count out', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyMap.xml', pages: 0 }]);
+
+  assert.equal(result.addedBooks.length, 0);
+  assert.equal(result.content, SHIPPED_CONFIG);
+});
+
+test('addUnimapEntries does nothing when the file has no MapBooks element', () => {
+  const config = '<?xml version="1.0" encoding="UTF-8"?>\n<UniMap>\n</UniMap>\n';
+  const result = unimap.addUnimapEntries(config, [{ name: 'MyMap.xml', pages: 1 }]);
+
+  assert.equal(result.addedBooks.length, 0);
+  assert.equal(result.content, config);
+});
+
+test('removeUnimapEntries removes the book and its page count', () => {
+  const result = unimap.removeUnimapEntries(SHIPPED_CONFIG, [{ name: 'MapBookSample.xml' }]);
 
   assert.equal(result.removedBooks.length, 1);
-  assert.equal(result.removedBooks[0].fileName, 'UniMap_MapBooks\\SampleMap.xml');
-  assert.ok(!result.content.includes('SampleMap.xml'));
+  assert.equal(result.removedBooks[0].fileName, 'UniMap_MapBooks\\MapBookSample.xml');
+  assert.equal(result.removedPages.length, 1);
+  assert.ok(!result.content.includes('MapBookSample.xml'));
+  assert.ok(!result.content.includes('<MapPages Book="1">'));
+});
+
+test('removeUnimapEntries leaves the rest of the file alone', () => {
+  const result = unimap.removeUnimapEntries(SHIPPED_CONFIG, [{ name: 'MapBookSample.xml' }]);
+
+  assert.ok(result.content.includes('<UniMapVersion>1.3</UniMapVersion>'));
+  assert.ok(result.content.includes('<MapBookPitt Book="1">'), 'The Pitt list stays');
+  assert.ok(result.content.includes('<DispMapBookName>yes</DispMapBookName>'));
 });
 
 test('removeUnimapEntries leaves an absent entry and the file alone', () => {
@@ -223,23 +302,38 @@ test('removeUnimapEntries leaves an absent entry and the file alone', () => {
 
 test('reconcileUnimapEntries adds enabled mods and drops uninstalled ones', () => {
   const result = unimap.reconcileUnimapEntries(SHIPPED_CONFIG,
-    [{ name: 'MyMap.xml', pages: 3 }], [{ name: 'SampleMap.xml' }]);
+    [{ name: 'MyMap.xml', pages: 3 }], [{ name: 'MapBookSample.xml' }]);
 
   assert.equal(result.added.length, 1);
-  assert.equal(result.added[0].fileName, 'MyMap.xml');
+  assert.equal(result.added[0].fileName, 'UniMap_MapBooks\\MyMap.xml');
   assert.equal(result.removed.length, 1);
-  assert.equal(result.removed[0].fileName, 'UniMap_MapBooks\\SampleMap.xml');
+  assert.equal(result.removed[0].fileName, 'UniMap_MapBooks\\MapBookSample.xml');
   assert.ok(result.content.includes('MyMap.xml'));
-  assert.ok(!result.content.includes('SampleMap.xml'));
+  assert.ok(!result.content.includes('MapBookSample.xml'));
 });
 
 test('reconcileUnimapEntries keeps a pruned name a reinstalled mod needs again', () => {
-  const result = unimap.reconcileUnimapEntries('SampleMap.xml\r\n',
-    [{ name: 'SampleMap.xml', pages: 2 }], [{ name: 'SampleMap.xml' }]);
+  const result = unimap.reconcileUnimapEntries(SHIPPED_CONFIG,
+    [{ name: 'MapBookSample.xml', pages: 2 }], [{ name: 'MapBookSample.xml' }]);
 
-  assert.equal(result.added.length, 1);
+  assert.equal(result.added.length, 0);
   assert.equal(result.removed.length, 0);
-  assert.ok(result.content.includes('SampleMap.xml'));
+  assert.ok(result.content.includes('MapBookSample.xml'));
+});
+
+test('a config written with Unix line endings keeps them', () => {
+  const config = SHIPPED_CONFIG.replace(/\r\n/g, '\n');
+  const result = unimap.addUnimapEntries(config, [{ name: 'MyMap.xml', pages: 3 }]);
+
+  assert.ok(result.content.includes('\n  <MapBook Book="2">'));
+  assert.ok(!result.content.includes('\r\n'));
+});
+
+test('a config with a byte order mark keeps it', () => {
+  const config = '\uFEFF' + SHIPPED_CONFIG;
+  const result = unimap.addUnimapEntries(config, [{ name: 'MyMap.xml', pages: 3 }]);
+
+  assert.ok(result.content.startsWith('\uFEFF'));
 });
 
 // ---------------------------------------------------------------------------
@@ -256,14 +350,15 @@ test('update adds the map book entries of enabled mods', async () => {
   await unimap.updateUnimapConfig(makeApi(state));
 
   const content = readConfig();
-  assert.ok(content.includes('<MapBook Book="2">UniMap_MapBooks\\MyMap.xml</MapBook>'));
-  assert.ok(content.includes('<MapPages Book="2">3</MapPages>'));
+  assert.ok(content.includes(
+    '<MapBook Book="2">UniMap_MapBooks\\MyMap.xml</MapBook><MapPages Book="2">3</MapPages>'));
+  assert.ok(content.includes('<MapBook Book="1">'), 'the shipped sample stays');
 });
 
 test('update does not duplicate an entry that is already listed', async () => {
   writeConfig(SHIPPED_CONFIG);
   const state = makeState({
-    mods: { mapmod: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]) },
+    mods: { mapmod: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]) },
     modState: { mapmod: { enabled: true } },
   });
 
@@ -281,11 +376,25 @@ test('update removes the entry of a disabled mod and leaves unknown entries alon
 
   await unimap.updateUnimapConfig(makeApi(state));
 
-  // MyMap is installed but disabled, so it is not deployed; SampleMap and the
-  // shipped entries belong to no installed mod and are left alone.
+  // MyMap is installed but disabled, so it is not deployed; the sample belongs to
+  // no installed mod and is left alone.
   const content = readConfig();
   assert.ok(!content.includes('MyMap.xml'));
-  assert.ok(content.includes('SampleMap.xml'));
+  assert.ok(content.includes('MapBookSample.xml'));
+});
+
+test('update leaves a book without a known page count out', async () => {
+  writeConfig(SHIPPED_CONFIG);
+  const state = makeState({
+    mods: { mapmod: modWithBooks([{ name: 'MyMap.xml', pages: 0 }]) },
+    modState: { mapmod: { enabled: true } },
+  });
+
+  await unimap.updateUnimapConfig(makeApi(state));
+
+  // A book with an unknown page count is not listed: the game would cycle a
+  // number of pages the book does not have.
+  assert.equal(readConfig(), SHIPPED_CONFIG);
 });
 
 test('update never creates a missing UniMapConfig.xml', async () => {
@@ -315,32 +424,34 @@ test('update ignores profiles of other games', async () => {
 test('uninstall removes the entry, and a later deployment cannot bring it back', async () => {
   writeConfig(SHIPPED_CONFIG);
   const state = makeState({
-    mods: { mapmod: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]) },
+    mods: { mapmod: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]) },
     modState: { mapmod: { enabled: true } },
   });
   const api = makeApi(state);
 
   // Vortex emits will-remove-mods while the mod record still exists.
   unimap.captureUnimapEntriesForRemoval(api, GAME_ID, ['mapmod'], {});
-  assert.deepEqual(unimap.getPrunedUnimapEntries(state), [{ name: 'SampleMap.xml', pages: 2 }]);
+  assert.deepEqual(unimap.getPrunedUnimapEntries(state),
+    [{ name: 'MapBookSample.xml', pages: 2 }]);
 
   // The mod is gone afterwards, so the next refresh drops its entry.
   delete state.persistent.mods[GAME_ID].mapmod;
   delete state.persistent.profiles.profile1.modState.mapmod;
   await unimap.updateUnimapConfig(api);
-  const content = readConfig();
-  assert.ok(!content.includes('SampleMap.xml'));
+  let content = readConfig();
+  assert.ok(!content.includes('MapBookSample.xml'));
 
   // A deployment copies UniMap's own UniMapConfig.xml back into place.
   writeConfig(SHIPPED_CONFIG);
   await unimap.updateUnimapConfig(api);
-  assert.ok(!readConfig().includes('SampleMap.xml'));
+  content = readConfig();
+  assert.ok(!content.includes('MapBookSample.xml'));
 });
 
 test('a replaced mod (update or reinstall) is not pruned', async () => {
   writeConfig(SHIPPED_CONFIG);
   const state = makeState({
-    mods: { mapmod: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]) },
+    mods: { mapmod: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]) },
     modState: { mapmod: { enabled: true } },
   });
   const api = makeApi(state);
@@ -353,7 +464,7 @@ test('a replaced mod (update or reinstall) is not pruned', async () => {
 test('reinstalling the mod adds its entry back', async () => {
   writeConfig(SHIPPED_CONFIG);
   const state = makeState({
-    mods: { mapmod: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]) },
+    mods: { mapmod: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]) },
     modState: { mapmod: { enabled: true } },
   });
   const api = makeApi(state);
@@ -362,21 +473,21 @@ test('reinstalling the mod adds its entry back', async () => {
   delete state.persistent.mods[GAME_ID].mapmod;
   delete state.persistent.profiles.profile1.modState.mapmod;
   await unimap.updateUnimapConfig(api);
-  assert.ok(!readConfig().includes('SampleMap.xml'));
+  assert.ok(!readConfig().includes('MapBookSample.xml'));
 
-  state.persistent.mods[GAME_ID].mapmod = modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]);
+  state.persistent.mods[GAME_ID].mapmod = modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]);
   state.persistent.profiles.profile1.modState.mapmod = { enabled: true };
   await unimap.updateUnimapConfig(api);
 
-  assert.ok(readConfig().includes('SampleMap.xml'));
+  assert.ok(readConfig().includes('MapBookSample.xml'));
 });
 
 test('an entry another enabled mod needs is not removed', async () => {
-  writeConfig('[Archive]\nsResourceArchive2List=UniMap.ba2\n[MapBooks]\n<MapBook Book="1">UniMap_MapBooks\\SampleMap.xml</MapBook>\n[MapPages]\n<MapPages Book="1">2</MapPages>\n');
+  writeConfig(SHIPPED_CONFIG);
   const state = makeState({
     mods: {
-      oldVersion: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]),
-      newVersion: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]),
+      oldVersion: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]),
+      newVersion: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]),
     },
     modState: { oldVersion: { enabled: true }, newVersion: { enabled: true } },
   });
@@ -387,12 +498,12 @@ test('an entry another enabled mod needs is not removed', async () => {
   delete state.persistent.profiles.profile1.modState.oldVersion;
   await unimap.updateUnimapConfig(api);
 
-  assert.ok(readConfig().includes('SampleMap.xml'));
+  assert.ok(readConfig().includes('MapBookSample.xml'));
 });
 
 test('capture ignores other games and unknown mods', async () => {
   const state = makeState({
-    mods: { mapmod: modWithBooks([{ name: 'SampleMap.xml', pages: 2 }]) },
+    mods: { mapmod: modWithBooks([{ name: 'MapBookSample.xml', pages: 2 }]) },
     modState: { mapmod: { enabled: true } },
   });
   const api = makeApi(state);
@@ -433,11 +544,12 @@ function installState() {
   };
 }
 
-test('an install records the UniMap books its archives provide', async () => {
+test('an install records the UniMap books its archive provides', async () => {
   const extractPath = path.join(gamePath, 'extract');
   const booksDir = path.join(extractPath, 'UniMap_MapBooks');
   nodeFs.mkdirSync(booksDir, { recursive: true });
-  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'), '<MapBook><Map Page="1"/><Map Page="2"/><Map Page="3"/></MapBook>');
+  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'),
+    '<UniMap><MapBook><Map Page="1"/><Map Page="2"/><Map Page="3"/></MapBook></UniMap>');
 
   const api = makeApi(installState());
 
@@ -456,8 +568,8 @@ test('an install records UniMap books shipped as loose files in the mod archive'
   const extractPath = path.join(gamePath, 'extract');
   const booksDir = path.join(extractPath, 'UniMap_MapBooks');
   nodeFs.mkdirSync(booksDir, { recursive: true });
-  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'), '<MapBook><Map Page="1"/></MapBook>');
-  nodeFs.writeFileSync(path.join(booksDir, 'OtherMap.xml'), '<MapBook><Map Page="5"/></MapBook>');
+  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'), '<UniMap><MapBook><Map Page="1"/></MapBook></UniMap>');
+  nodeFs.writeFileSync(path.join(booksDir, 'OtherMap.xml'), '<UniMap><MapBook><Map Page="5"/></MapBook></UniMap>');
 
   const api = makeApi(installState());
 
@@ -473,13 +585,35 @@ test('an install records UniMap books shipped as loose files in the mod archive'
   assert.deepEqual(names, ['MyMap.xml', 'OtherMap.xml']);
 });
 
+test('an install reads a book the archive shipped under a Data folder', async () => {
+  const extractPath = path.join(gamePath, 'extract');
+  const booksDir = path.join(extractPath, 'Data', 'UniMap_MapBooks');
+  nodeFs.mkdirSync(booksDir, { recursive: true });
+  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'), '<UniMap><MapBook><Map Page="4"/></MapBook></UniMap>');
+
+  const api = makeApi(installState());
+
+  const result = await installAndRegisterArchives(['Data/UniMap_MapBooks/MyMap.xml'], extractPath,
+    GAME_ID, undefined, undefined, false, 'C:/downloads/MyMap.7z', undefined, api);
+
+  const attributes = result.instructions.filter((i) => i.type === 'attribute');
+  const bookAttr = attributes.find((a) => a.key === 'unimapbooks');
+  assert.ok(bookAttr, 'unimapbooks attribute should be recorded');
+  assert.equal(bookAttr.value[0].name, 'MyMap.xml');
+  assert.equal(bookAttr.value[0].pages, 4);
+
+  // The book still deploys into Data/UniMap_MapBooks/.
+  const copy = result.instructions.find((i) => i.type === 'copy');
+  assert.equal(copy.destination.replace(/\\/g, '/'), 'UniMap_MapBooks/MyMap.xml');
+});
+
 test('a DLL mod in the game folder records no UniMap books', async () => {
   const extractPath = path.join(gamePath, 'extract');
   nodeFs.mkdirSync(extractPath, { recursive: true });
   nodeFs.writeFileSync(path.join(extractPath, 'dxgi.dll'), 'dll-bytes');
   const booksDir = path.join(extractPath, 'UniMap_MapBooks');
   nodeFs.mkdirSync(booksDir, { recursive: true });
-  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'), '<MapBook><Map Page="1"/></MapBook>');
+  nodeFs.writeFileSync(path.join(booksDir, 'MyMap.xml'), '<UniMap><MapBook><Map Page="1"/></MapBook></UniMap>');
 
   const api = makeApi(installState());
 

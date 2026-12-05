@@ -20,6 +20,14 @@ what you did not check.
 | Uninstall that HUD mod and deploy | The line is removed, and stays removed after the deployment restores HUDModLoader's ini |
 | Update from 2.5.0 with HUD mods installed | Their widget names appear on the first start after updating |
 | Hand-written line in `hudmodloader.ini` | Preserved, including a missing trailing newline or a BOM |
+| Install a UniMap map book mod (a TZMap Unibook) | A `<MapBook Book="N">UniMap_MapBooks\<file>.xml</MapBook><MapPages Book="N">N</MapPages>` line appears inside `<MapBooks>` in `Data/UniMapConfig.xml`, and the page count matches the book's `<Map Page="N">` elements |
+| Install that mod again, or install a second mod with the same book | No duplicate entry |
+| The shipped sample book | Still listed, and not duplicated |
+| Disable that map book mod and deploy | Its entry is removed |
+| Uninstall that map book mod and deploy | Its entry is removed, and stays removed after the deployment restores UniMap's copy of the file |
+| Update from 2.5.0 with a map book mod installed | Its books are listed on the first start after updating |
+| Hand-written entry in `<MapBooks>` | Preserved, including a missing trailing newline or a BOM |
+| A map book the extension cannot read the page count of | No entry is written for it, and the log says which file it was |
 | `mod-order.txt` names only HUDModLoader | `HUDModLoader.ba2` is the last entry |
 | Deploy without a profile change | List still matches the enabled mods |
 | Switch to another profile without deploying | List matches the newly active profile |

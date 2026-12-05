@@ -38,9 +38,9 @@ test('main registers the game, installer, migration, settings and reducer', asyn
   assert.equal(await test([]), false, 'never claims a mod on its own');
   assert.equal(options.name, 'Game Folder (DLL)');
 
-  // One per shipped repair: ba2archives (2.0.0), the game-folder DLL type (2.5.0)
-  // and HUD widget names (2.6.0).
-  assert.equal(calls.migrations.length, 3);
+  // One per shipped repair: ba2archives (2.0.0), the game-folder DLL type (2.5.0),
+  // HUD widget names (2.6.0) and UniMap map books (2.6.0).
+  assert.equal(calls.migrations.length, 4);
   calls.migrations.forEach((migration) => assert.equal(typeof migration, 'function'));
   assert.equal(calls.settings.length, 1);
   assert.deepEqual(calls.reducers[0][0], ['settings', 'fallout76']);

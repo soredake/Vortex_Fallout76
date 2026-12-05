@@ -13,7 +13,8 @@ const { keepIniFilesBeforeRemoval, forgetUsedIniFiles } = require('./lib/ini-res
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
 const { updateHudModLoaderIni, captureHudLinesForRemoval } = require('./lib/hudmodloader');
 const { updateUnimapConfig, captureUnimapEntriesForRemoval } = require('./lib/unimap');
-const { migrate200, migrateDllMods, migrateHudWidgets } = require('./lib/migration');
+const { migrate200, migrateDllMods, migrateHudWidgets, migrateUnimapBooks } =
+  require('./lib/migration');
 const { Settings, settingsReducer } = require('./lib/settings');
 
 // A deployment touches many mods at once, so profile changes arrive in bursts.
@@ -124,6 +125,9 @@ function main(context) {
   // the game never loads it; the repair switches them to the game-folder type.
   context.registerMigration((oldVersion) => migrateDllMods(context.api, oldVersion));
   context.registerMigration((oldVersion) => migrateHudWidgets(context.api, oldVersion));
+  // Mods installed before UniMap support are read for their map books once, so
+  // their books are listed in Data/UniMapConfig.xml without a reinstall.
+  context.registerMigration((oldVersion) => migrateUnimapBooks(context.api, oldVersion));
 
   // Settings panel, visible only while Fallout 76 is the active game.
   context.registerSettings('Mods', Settings, undefined, () => {

@@ -12,7 +12,7 @@ const path = require('node:path');
 // `lib/game.js` reaches for `vortex-api`, which only exists inside Vortex.
 const { install } = require('./helpers/vortex-stub');
 const stub = install();
-const { DLL_MOD_VERSION, HUD_WIDGETS_VERSION } =
+const { DLL_MOD_VERSION, HUD_WIDGETS_VERSION, UNIMAP_BOOKS_VERSION } =
   require(path.join(__dirname, '..', 'lib', 'game.js'));
 test.after(() => stub.restore());
 
@@ -55,7 +55,7 @@ test('the declared version can run every registered migration', () => {
   // Vortex runs migrations when the extension version changes, and each one is gated
   // on the version that introduced it. A declared version below the gate ships the
   // migration as dead code: it never runs for the users it was written for.
-  for (const gate of [DLL_MOD_VERSION, HUD_WIDGETS_VERSION]) {
+  for (const gate of [DLL_MOD_VERSION, HUD_WIDGETS_VERSION, UNIMAP_BOOKS_VERSION]) {
     assert.ok(atLeast(info.version, gate),
       `info.json ${info.version} is below the ${gate} migration gate`);
   }
