@@ -4,3 +4,8 @@
 *.js   text eol=crlf
 *.json text eol=crlf
 *.md   text eol=lf
+
+# Hooks are shell scripts: a CRLF working copy is a literal carriage return to
+# shellcheck (SC1017) and can break the shebang on Unix, so always check them out
+# with LF. Their content is untouched.
+.githooks/* text eol=lf
