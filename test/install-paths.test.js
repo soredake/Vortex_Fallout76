@@ -9,16 +9,16 @@ const { install } = require('./helpers/vortex-stub');
 // The install pipeline is pure; lib/installer.js only needs the game constants,
 // which resolve the Documents INI path through the stubbed vortex-api.
 const stub = install();
-const { sanitizeDestination, detectWrapperFolder, stripWrapperFolder } =
+const { sanitizeDestination, detectWrapperFolder, stripWrapperFolder, isReadmeFile } =
   require(path.join(__dirname, '..', 'lib', 'installer.js'));
 test.after(() => stub.restore());
 
 // Replays the installer's destination pipeline for a whole archive listing:
-// detect a wrapper folder once, then strip it + sanitize each file.
+// drop readmes, detect a wrapper folder once, then strip it + sanitize each file.
 function destinations(files) {
   const wrapper = detectWrapperFolder(files);
   return files
-    .filter((f) => !(f.endsWith('/') || f.endsWith('\\')))
+    .filter((f) => !(f.endsWith('/') || f.endsWith('\\')) && !isReadmeFile(f))
     .map((f) => sanitizeDestination(stripWrapperFolder(f, wrapper)));
 }
 
@@ -42,9 +42,14 @@ test('single wrapper folder with ba2: stripped (SmootherFishing case)', () => {
     ['SmootherFishing.ba2']);
 });
 
-test('root readme + single wrapper folder: readme kept, wrapper stripped', () => {
+test('readme files are not deployed, and the wrapper is still stripped', () => {
   assert.deepEqual(destinations(['readme.txt', 'SmootherFishing/SmootherFishing.ba2']),
-    ['readme.txt', 'SmootherFishing.ba2']);
+    ['SmootherFishing.ba2']);
+  assert.deepEqual(destinations([
+    'README.md',
+    'Docs/Readme - installation.txt',
+    'Mod.ba2',
+  ]), ['Mod.ba2']);
 });
 
 test('wrapper folder with ba2 and standard Data subfolder: stripped', () => {

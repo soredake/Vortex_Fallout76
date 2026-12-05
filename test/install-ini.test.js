@@ -373,10 +373,10 @@ test('an archive in a subfolder of Data is installed directly in Data', async ()
     { files: ['ModName/Mod.ba2', 'Docs/readme.txt'], api });
 
   const copies = result.instructions.filter((i) => i.type === 'copy');
-  // The game only loads archives from Data/ itself, so only the archive moves.
+  // The game only loads archives from Data/ itself, so only the archive moves; the
+  // readme is documentation and is not deployed.
   assert.deepEqual(copies, [
     { type: 'copy', source: 'ModName/Mod.ba2', destination: 'Mod.ba2' },
-    { type: 'copy', source: 'Docs/readme.txt', destination: 'Docs/readme.txt' },
   ]);
 
   const attributes = result.instructions.filter((i) => i.type === 'attribute');

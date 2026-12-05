@@ -11,7 +11,8 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
 - **Mod installation** — copies files into the game's `Data` folder, stripping a
   redundant `Data/` prefix and a single packaging wrapper folder
   (`ModName/ModName.ba2`), while keeping functional folders such as
-  `XSCAL/Plugins`.
+  `XSCAL/Plugins`. Readme files (`readme*`) are left out: they are documentation,
+  not game content.
 - **Archive tracking** — records every `.ba2` a mod ships, so enabling and
   disabling mods actually changes what the game loads. Each archive is read while it
   is installed: a damaged one refuses the install with the file named, and one in a

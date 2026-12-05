@@ -19,6 +19,11 @@ dump of commit subjects.
   installed mod are never touched. Mods installed by an earlier version are filled
   in once on the first start after updating, from their loose files and archives.
 
+### Changed
+
+- Readme files (`readme*`, any case, any folder) are no longer deployed into the game
+  folder. They are documentation, not content the game loads.
+
 ## [2.5.0] - 2026-12-04
 
 ### Fixed

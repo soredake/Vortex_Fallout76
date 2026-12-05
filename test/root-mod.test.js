@@ -220,7 +220,7 @@ test('a DLL mod that also ships an archive warns instead of listing it', async (
   ]);
   assert.deepEqual(result.instructions.filter((instruction) => instruction.type === 'copy')
     .map((copy) => copy.destination),
-  ['dxgi.dll', 'xscal.ini', 'Docs/readme.txt', 'Sub/Other.ba2']);
+  ['dxgi.dll', 'xscal.ini', 'Sub/Other.ba2']);
 
   assert.equal(api.notifications.length, 1);
   assert.equal(api.notifications[0].id, 'fallout76-ba2-game-folder');
