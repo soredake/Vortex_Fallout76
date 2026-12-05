@@ -4,3 +4,7 @@
 *.js   text eol=crlf
 *.json text eol=crlf
 *.md   text eol=lf
+
+# Git runs hooks through sh on every platform, including Git for Windows; a CRLF
+# shebang is not executable there or on Linux, so hooks always check out with LF.
+.githooks/* text eol=lf

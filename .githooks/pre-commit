@@ -1,5 +1,13 @@
 #!/bin/sh
 # Pre-commit: run the release gates locally before anything reaches CI.
-npm test
-npm run build:vendor
+#
+# `node` and `git` are called directly instead of `npm test` /
+# `npm run build:vendor`: npm is a shell script on Unix and a .cmd shim on
+# Windows, and Git for Windows runs hooks through sh, where that shim is not
+# always executable. These are the same commands those npm scripts run, so the
+# gates do not change.
+set -e
+
+node --test
+node scripts/build-vendor.js
 git diff --exit-code -- lib/vendor
