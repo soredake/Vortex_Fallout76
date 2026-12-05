@@ -40,7 +40,8 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   keys, `MOD_TYPE_ROOT`).
 - `lib/installer.js`: install destinations (Data/ prefix, wrapper stripping, archives
   moved out of subfolders of `Data/`), the `ba2archives` and `rootDlls` attributes, the
-  DLL conflict refusal, and keeping the user's `.ini` files on update or reinstall.
+  DLL conflict refusal, and keeping the user's `.ini` files and `UniMapConfig.xml` on
+  update or reinstall.
 - `lib/root-mod.js`: recognises mods that ship a root DLL and finds the DLLs an install
   would overwrite.
 - `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader and classifies a
@@ -49,7 +50,8 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   attribute the installer records, which holds the `interface/*.swf` file names a
   mod ships loose or inside its archives; it also remembers the names of uninstalled
   mods and drops the lines of disabled ones.
-- `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files before Vortex undeploys it.
+- `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`
+  before Vortex undeploys it.
 - `lib/custom-ini.js`: owns `Fallout76Custom.ini` (creation, `sResourceArchive2List`,
   serialized writes, one-time `.bak`).
 - `lib/mod-order.js`: reads `mod-order.txt` and moves its archives to the end of the list.
@@ -95,11 +97,12 @@ never by stubbing them per file.
 - Keep notifications user-facing and actionable, with stable ids.
 - Touch `Fallout76Custom.ini` only inside `lib/custom-ini.js`, and never let the parser
   create the file it writes. (why: [invariants](docs/invariants.md#fallout76customini))
-- A deployed mod's `.ini` files belong to the user: rescue them on `will-remove-mods` with
-  an `onAsync` handler, write them over the extracted copies, resolve the deployed path
-  from the mod's type, drop kept copies only on `did-install-mod`, and never reintroduce
-  an attribute listing a mod's `.ini` files. (why:
-  [invariants](docs/invariants.md#the-ini-rescue-runs-on-will-remove-mods))
+- A deployed mod's `.ini` files and `UniMapConfig.xml` belong to the user: rescue them
+  on `will-remove-mods` with an `onAsync` handler, write them over the extracted copies,
+  resolve the deployed path from the mod's type, drop kept copies only on
+  `did-install-mod`, and never reintroduce an attribute listing a mod's config files.
+  Only those files are kept; other XML files are mod data. (why:
+  [invariants](docs/invariants.md#the-config-rescue-runs-on-will-remove-mods))
 - Update vs reinstall: `classifyInstall` compares the replaced mod with its download
   record (Nexus ids under `download.modInfo.nexus.ids`), anything unidentified counts as
   an update, and a reinstall asks with its own dialog while an unattended install takes

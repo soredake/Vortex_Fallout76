@@ -24,6 +24,8 @@ dump of commit subjects.
 
 ### Changed
 
+- `UniMapConfig.xml` now survives a mod update, like `.ini` files do. Only that XML
+  file is kept; other XML files come from the update.
 - Readme files (`readme*`, any case, any folder) are no longer deployed into the game
   folder. They are documentation, not content the game loads.
 

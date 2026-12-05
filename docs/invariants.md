@@ -5,7 +5,7 @@ behaviour that was read from its source, the incident that produced the rule, an
 options that were rejected. The rules stay in `AGENTS.md` so they are always in view;
 this file is read when changing the code they describe.
 
-## The .ini rescue runs on will-remove-mods
+## The config rescue runs on will-remove-mods
 
 Vortex removes the old mod before it installs the new archive. `onRemoveMods` in
 `mod_management/eventHandlers.ts` chains `emitAndAwait("will-remove-mods", …)` and then
@@ -22,8 +22,10 @@ would run after the files were deleted. The replace flow reaches the event throu
 
 Which files to rescue comes from the mod's staging folder
 (`selectors.installPathForGame`), which mirrors the deployment root and is exactly what
-Vortex deletes. An `iniFiles` attribute was tried first and removed: it duplicated the
-folder, and mods installed before it existed had no attribute at all.
+Vortex deletes. The rule is every `.ini` file plus exactly `UniMapConfig.xml`; other XML
+files are mod data and must follow the update. An `iniFiles` attribute was tried first
+and removed: it duplicated the folder, and mods installed before it existed had no
+attribute at all.
 
 The deployed path follows the mod type. `MOD_TYPE_ROOT` deploys into the game folder
 (XSCAL's `xscal.ini` sits next to the executable), everything else under `Data/`.
@@ -50,14 +52,14 @@ install.
 
 Only `will-remove-mods` and `did-deploy` go through `emitAndAwait`, and they are the
 only listeners registered with `onAsync`; `gamemode-activated`, `profile-did-change`
-and `did-install-mod` use `events.on`. The listener that drops the kept `.ini` copies
+and `did-install-mod` use `events.on`. The listener that drops the kept config copies
 is fire-and-forget because nothing waits for it, which costs nothing: the copies are a
 safety net, and leaving one behind is harmless.
 
 ## Update vs reinstall
 
 Both take the same install path; the difference is what the user expects. A reinstall
-should bring the mod's own `.ini` files back, an update should keep the edited ones —
+should bring the mod's own config files back, an update should keep the edited ones —
 so `classifyInstall` compares the replaced mod with its download record: same `fileId`,
 then same `fileMD5`, then same archive file name.
 

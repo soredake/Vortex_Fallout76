@@ -11,7 +11,7 @@ const { install } = require('./helpers/vortex-stub');
 const stub = install();
 const { classifyInstall, installAndRegisterArchives } =
   require(path.join(__dirname, '..', 'lib', 'installer.js'));
-const { keepIniFilesBeforeRemoval, forgetUsedIniFiles, rescuePath } =
+const { keepIniFilesBeforeRemoval, forgetUsedIniFiles, rescuePath, isKeptFile } =
   require(path.join(__dirname, '..', 'lib', 'ini-rescue.js'));
 test.after(() => stub.restore());
 
@@ -213,6 +213,32 @@ test('updating a mod keeps the .ini already in the game folder', async () => {
   assert.equal(extracted('config.ini'), 'edited=by-user\r\n');
 });
 
+test('isKeptFile covers .ini files and only UniMapConfig.xml', () => {
+  assert.equal(isKeptFile('config.ini'), true);
+  assert.equal(isKeptFile('UniMapConfig.xml'), true);
+  assert.equal(isKeptFile('sub/UNIMAPCONFIG.XML'), true);
+  assert.equal(isKeptFile('UniMapSettings.xml'), false);
+  assert.equal(isKeptFile('UniMapConfig.xml.bak'), false);
+});
+
+test('updating a mod keeps UniMapConfig.xml', async () => {
+  seedExtract({ 'UniMapConfig.xml': 'from=archive\r\n' });
+  seedDeployed('UniMapConfig.xml', 'edited=by-user\r\n');
+
+  await runInstall(updateState(), UPDATE_DETAILS, { files: ['UniMapConfig.xml'] });
+
+  assert.equal(extracted('UniMapConfig.xml'), 'edited=by-user\r\n');
+});
+
+test('only UniMapConfig.xml gets the XML protection', async () => {
+  seedExtract({ 'UniMapSettings.xml': 'from=archive\r\n' });
+  seedDeployed('UniMapSettings.xml', 'edited=by-user\r\n');
+
+  await runInstall(updateState(), UPDATE_DETAILS, { files: ['UniMapSettings.xml'] });
+
+  assert.equal(extracted('UniMapSettings.xml'), 'from=archive\r\n');
+});
+
 test('an update asks nothing', async () => {
   seedExtract({ 'config.ini': 'from=archive\r\n' });
   seedDeployed('config.ini', 'edited=by-user\r\n');
@@ -274,13 +300,13 @@ test('reinstalling asks, and the default answer puts the archive .ini back', asy
   const dialog = api.dialogs[0];
   assert.equal(dialog.type, 'question');
   assert.equal(dialog.content.checkboxes.length, 1);
-  assert.equal(dialog.content.checkboxes[0].text, "Overwrite .ini's");
+  assert.equal(dialog.content.checkboxes[0].text, 'Overwrite config files');
   assert.equal(dialog.content.checkboxes[0].value, true, 'overwrite is the default');
   assert.match(dialog.content.text, /My Mod/, 'the dialog names the mod');
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
 });
 
-test('unticking "Overwrite .ini\'s" keeps the edited .ini on a reinstall', async () => {
+test('unticking "Overwrite config files" keeps the edited .ini on a reinstall', async () => {
   seedExtract({ 'config.ini': 'from=archive\r\n' });
   seedDeployed('config.ini', 'edited=by-user\r\n');
   const api = makeApi(updateState(), { dialogAnswer: { overwriteIniFiles: false } });
@@ -341,6 +367,16 @@ test('with the setting off an update overwrites the .ini', async () => {
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
 });
 
+test('with the setting off an update overwrites UniMapConfig.xml too', async () => {
+  seedExtract({ 'UniMapConfig.xml': 'from=archive\r\n' });
+  seedDeployed('UniMapConfig.xml', 'edited=by-user\r\n');
+
+  await runInstall(updateState({ keepIniOnUpdate: false }), UPDATE_DETAILS,
+    { files: ['UniMapConfig.xml'] });
+
+  assert.equal(extracted('UniMapConfig.xml'), 'from=archive\r\n');
+});
+
 test('a fresh install writes the archive .ini even when one exists', async () => {
   seedExtract({ 'config.ini': 'from=archive\r\n' });
   seedDeployed('config.ini', 'edited=by-user\r\n');
@@ -348,6 +384,15 @@ test('a fresh install writes the archive .ini even when one exists', async () =>
   await runInstall(makeState(), undefined);
 
   assert.equal(extracted('config.ini'), 'from=archive\r\n');
+});
+
+test('a fresh install writes the archive UniMapConfig.xml even when one exists', async () => {
+  seedExtract({ 'UniMapConfig.xml': 'from=archive\r\n' });
+  seedDeployed('UniMapConfig.xml', 'edited=by-user\r\n');
+
+  await runInstall(makeState(), undefined, { files: ['UniMapConfig.xml'] });
+
+  assert.equal(extracted('UniMapConfig.xml'), 'from=archive\r\n');
 });
 
 test('the installer records archives but keeps no .ini list of its own', async () => {
@@ -558,19 +603,25 @@ test('a nested .ini of a root mod stays under the game folder through rescue and
   assert.equal(extracted('presets/extra.ini'), 'edited-nested\r\n');
 });
 
-test('the staging folder is walked for nested .ini files', async () => {
+test('the staging folder is walked for nested .ini files and UniMapConfig.xml', async () => {
   const state = updateState();
   seedStaged('config.ini');
   seedStaged('sub/other.ini');
+  seedStaged('UniMapConfig.xml');
+  seedStaged('UniMapSettings.xml');
   seedStaged('sub/readme.txt');
   seedDeployed('config.ini', 'edited=by-user\r\n');
   seedDeployed('sub/other.ini', 'also-edited\r\n');
+  seedDeployed('UniMapConfig.xml', 'edited-xml\r\n');
+  seedDeployed('UniMapSettings.xml', 'edited-other-xml\r\n');
 
   await keepIniFilesBeforeRemoval(makeApi(state), 'fallout76', ['mod1'],
     { willBeReplaced: true });
 
   assert.equal(nodeFs.readFileSync(rescuePath('config.ini'), 'utf8'), 'edited=by-user\r\n');
   assert.equal(nodeFs.readFileSync(rescuePath('sub/other.ini'), 'utf8'), 'also-edited\r\n');
+  assert.equal(nodeFs.readFileSync(rescuePath('UniMapConfig.xml'), 'utf8'), 'edited-xml\r\n');
+  assert.equal(nodeFs.existsSync(rescuePath('UniMapSettings.xml')), false);
   assert.equal(nodeFs.existsSync(rescuePath('sub/readme.txt')), false);
 });
 

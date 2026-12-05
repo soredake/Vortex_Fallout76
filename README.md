@@ -34,10 +34,10 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
 - **INI maintenance** — creates `Fallout76Custom.ini` when missing (including the
   `bInvalidateOlderFiles=1` line mods need) and rewrites `sResourceArchive2List`
   after every profile change and every deployment.
-- **Your .ini files survive mod updates** — when a mod that ships `.ini` files is
-  updated, the copies already in the game folder are kept, so the edits you made
-  are not replaced by the update. Reinstalling a mod still puts the mod's own
-  `.ini` files back.
+- **Your config files survive mod updates** — when a mod that ships `.ini` files or
+  `UniMapConfig.xml` is updated, the copies already in the game folder are kept, so
+  the edits you made are not replaced by the update. No other XML file is kept.
+  Reinstalling a mod still puts the mod's own files back.
 
 ## Installation
 
@@ -72,24 +72,25 @@ Fallout 76 is the active game:
 
 If you maintain `sResourceArchive2List` by hand alongside mods, turn this off.
 
-**Keep .ini changes when a mod is updated** (on by default)
+**Keep config changes when a mod is updated** (on by default)
 
-| State | Effect on a mod's `.ini` files |
+| State | Effect on a mod's config files |
 | --- | --- |
-| Enabled | Updating a mod keeps the `.ini` files you already have in the game folder, so your edits survive the update. Reinstalling the mod still restores the files it ships. |
-| Disabled | An update overwrites your `.ini` files with the ones from the archive. |
+| Enabled | Updating a mod keeps the `.ini` files and `UniMapConfig.xml` you already have in the game folder, so your edits survive the update. Reinstalling the mod still restores the files it ships. |
+| Disabled | An update overwrites those files with the ones from the archive. |
 
-The `.ini` files to keep are read from the mod's own staging folder, so this also
-covers mods installed by earlier versions of this extension.
-Turning the option off is the way to take the mod's own `.ini` files when an
+The config files to keep are read from the mod's own staging folder, so this also
+covers mods installed by earlier versions of this extension. Only `.ini` files and
+`UniMapConfig.xml` are kept; other XML files always come from the update.
+Turning the option off is the way to take the mod's own config files when an
 update changes them.
 
-Reinstalling a mod that ships `.ini` files asks once, right after Vortex's own
+Reinstalling a mod that ships config files asks once, right after Vortex's own
 "replace the existing mod / install as a variant" dialog:
 
-- **Overwrite .ini's** is ticked, so continuing puts the mod's own files back —
+- **Overwrite config files** is ticked, so continuing puts the mod's own files back —
   the way a reinstall is expected to work.
-- Untick it to keep the `.ini` files you edited for that install only; nothing is
+- Untick it to keep the config files you edited for that install only; nothing is
   remembered, so the next reinstall asks again.
 
 The checkbox is a separate dialog because Vortex's replace/variant dialog is part
@@ -136,9 +137,9 @@ ChatMod.ba2
   left untouched on purpose rather than guessed at.
 - **The archive list looks stale after a manual deployment.** Click Deploy again;
   the list is refreshed when deployment finishes.
-- **An update replaced my .ini edits.** The update keeps the files that are
-  already deployed; make sure **Keep .ini changes when a mod is updated** is on,
-  and reinstall the mod to get its own `.ini` files back.
+- **An update replaced my config edits.** The update keeps the files that are
+  already deployed; make sure **Keep config changes when a mod is updated** is on,
+  and reinstall the mod to get its own `.ini` files and `UniMapConfig.xml` back.
 - **A mod that must load last is not last.** Check `mod-order.txt` next to the INI:
   archives are moved to the end of `sResourceArchive2List` in the order that file
   lists them, and an archive is only moved if a mod actually provides it.

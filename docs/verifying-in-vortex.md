@@ -27,8 +27,9 @@ what you did not check.
 | Uninstall the mod | Its archives are removed |
 | Reinstall and re-enable it | Archives come back, with no duplicates |
 | Update a mod that ships an `.ini` you edited, setting on | The edited `.ini` is still deployed with your content; the rest of the update deploys |
-| Update the same mod, setting off | The `.ini` from the update is deployed |
-| Reinstall the same mod file, `.ini` edited | A prompt with "Overwrite .ini's" ticked; continuing deploys the mod's own `.ini` files |
+| Update a mod that ships a `UniMapConfig.xml` you edited, setting on | The edited `UniMapConfig.xml` is still deployed; other XML files come from the update |
+| Update the same mod, setting off | The `.ini` and `UniMapConfig.xml` from the update are deployed |
+| Reinstall the same mod file, `.ini` edited | A prompt with "Overwrite config files" ticked; continuing deploys the mod's own `.ini` files |
 | Reinstall again, checkbox unticked | The edited `.ini` is deployed, and the next reinstall asks again |
 | Update a mod that deploys into the game folder (XSCAL) with its `.ini` edited | The edited `xscal.ini` beside `Fallout76.exe` is still there with your content |
 | Install a mod shipping `dxgi.dll` (XSCAL) | Files land in the game folder, not `Data/`; the mod shows the "Game Folder (DLL)" type |

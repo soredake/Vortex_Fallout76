@@ -98,7 +98,7 @@ function main(context) {
 
   // The installer records each mod's .ba2 files as the `ba2archives` attribute;
   // that attribute is what the archive list is built from. It also records the
-  // mod's .ini files, and needs the API to read the settings and to tell an
+  // mod's config files, and needs the API to read the settings and to tell an
   // update from a reinstall, so Vortex's installer callback is wrapped here.
   const installMod = (files, extractPath, gameId, progressDelegate, choices, unattended,
     archivePath, details) => installAndRegisterArchives(files, extractPath, gameId,
@@ -170,7 +170,7 @@ function main(context) {
     });
 
     // Replacing a mod undeploys the old version before the new archive is
-    // installed, which would delete the .ini files the user edited. Vortex emits
+    // installed, which would delete the config files the user edited. Vortex emits
     // this before that undeployment, so the files are still readable here. It is
     // awaited, so the copies are on disk before the installer runs.
     //
