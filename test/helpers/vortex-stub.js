@@ -79,6 +79,9 @@ function createStubModules() {
         UserCanceled: class UserCanceled extends Error {},
         // Tests that touch the INI override this with a temporary directory.
         getVortexPath: () => 'documents',
+        // The deployment manifest a game type has; tests that check plain-mod
+        // conflicts replace this with one that lists deployed files.
+        getManifest: async () => ({ version: 1, instance: 'test', files: [] }),
         walk: async () => {},
         GameStoreHelper: {
           findByAppId: async () => { throw new Error('game not found in a store'); },

@@ -124,6 +124,20 @@ the mod root, or in the wrapper folder the installer strips) so it fixes exactly
 reinstall would. It only changes the type; the files move on the next deployment, which
 is why it notifies.
 
+## Plain mod conflicts are reported, not refused
+
+A plain mod deploys into `Data/`, where two mods providing the same path is normal
+(texture and interface overhauls do it constantly) and Vortex resolves the overlap by
+load order. The install therefore only warns: `util.getManifest` for the default type
+names the mod that already deploys each shared file, and the warning says the install
+will proceed and load order decides. Refusing would make normal mod combinations
+uninstallable, which is why only root DLL conflicts (where the game loads one file and
+the losing mod silently does nothing) are refused.
+
+The manifest is a best-effort record and may be missing or stale, so a read failure is
+logged and skipped rather than failing the install, and a source with no matching mod
+record is reported without a name.
+
 ## The BA2 reader is vendored and bundled
 
 Upstream (`soredake/ba2-toolkit`) is not published to npm, and its package ships only a

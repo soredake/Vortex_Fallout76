@@ -18,6 +18,9 @@ dump of commit subjects.
   deployment restores HUDModLoader's copy of the file. Lines that belong to no
   installed mod are never touched. Mods installed by an earlier version are filled
   in once on the first start after updating, from their loose files and archives.
+- Installing a plain mod whose file is already deployed by another mod reports the
+  file and the mod that provides it. The install still goes ahead, because Vortex
+  resolves the overlap by load order; root DLL conflicts are still refused.
 
 ### Changed
 

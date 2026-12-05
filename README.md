@@ -13,6 +13,9 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
   (`ModName/ModName.ba2`), while keeping functional folders such as
   `XSCAL/Plugins`. Readme files (`readme*`) are left out: they are documentation,
   not game content.
+- **Conflict reporting** — installing a mod whose file is already deployed by another
+  mod reports the file and the mod that provides it. The install still goes ahead,
+  because Vortex resolves the overlap by load order; root DLL conflicts are refused.
 - **Archive tracking** — records every `.ba2` a mod ships, so enabling and
   disabling mods actually changes what the game loads. Each archive is read while it
   is installed: a damaged one refuses the install with the file named, and one in a
