@@ -107,7 +107,7 @@ test('widgetNamesFromEntries maps interface SWFs to their line names', () => {
     'interface\\HUDCondition.swf',
     'meshes/architecture/house.nif',
     'textures/foo.dds',
-  ]), ['FCMChatWidget.swf', 'HUDCondition.swf']);
+  ]), ['FCMChatWidget', 'HUDCondition']);
 });
 
 test('widgetNamesFromEntries ignores SWFs the loader cannot resolve by name', () => {
@@ -134,16 +134,14 @@ test('widgetNamesFromEntries drops a widget listed twice', () => {
   assert.deepEqual(hud.widgetNamesFromEntries([
     'interface/BuffsMeter.swf',
     'Interface/BuffsMeter.SWF',
-  ]), ['BuffsMeter.swf']);
+  ]), ['BuffsMeter']);
 });
 
-test('widgetNamesFromEntries writes the .swf extension the loader recognises', () => {
-  // LoaderHelper checks `indexOf('.swf')` case-sensitively before appending the
-  // extension, so `Name.SWF` would become `Name.SWF.swf` and fail to load.
+test('widgetNamesFromEntries drops the extension, whatever its case', () => {
   assert.deepEqual(hud.widgetNamesFromEntries([
     'interface/76RadioHud.SWF',
     'interface/Other.Swf',
-  ]), ['76RadioHud.swf', 'Other.swf']);
+  ]), ['76RadioHud', 'Other']);
 });
 
 test('widgetNamesFromArchive reads a real archive and reports a bad one as empty', () => {
@@ -151,7 +149,7 @@ test('widgetNamesFromArchive reads a real archive and reports a bad one as empty
     { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
     { path: 'interface/hudmenu.swf', data: Buffer.from('swf') },
   ]);
-  assert.deepEqual(hud.widgetNamesFromArchive(archive), ['HUDCondition.swf']);
+  assert.deepEqual(hud.widgetNamesFromArchive(archive), ['HUDCondition']);
 
   const bogus = path.join(gamePath, 'renamed.ba2');
   nodeFs.writeFileSync(bogus, Buffer.alloc(64, 0x41));
@@ -163,14 +161,14 @@ test('widgetNamesFromArchive reads a real archive and reports a bad one as empty
 // ---------------------------------------------------------------------------
 
 test('addHudLines adds a missing name and keeps CRLF and the trailing newline', () => {
-  const result = hud.addHudLines(SHIPPED_INI, ['HUDEditor.swf']);
+  const result = hud.addHudLines(SHIPPED_INI, ['HUDEditor']);
 
-  assert.deepEqual(result.added, ['HUDEditor.swf']);
-  assert.equal(result.content, SHIPPED_INI + 'HUDEditor.swf\r\n');
+  assert.deepEqual(result.added, ['HUDEditor']);
+  assert.equal(result.content, SHIPPED_INI + 'HUDEditor\r\n');
 });
 
 test('addHudLines does not duplicate an entry, with or without the .swf extension', () => {
-  const result = hud.addHudLines('buffs meter\r\n', ['BuffsMeter.swf']);
+  const result = hud.addHudLines('buffs meter\r\n', ['BuffsMeter']);
 
   assert.deepEqual(result.added, []);
   // Nothing changed means the very same string, so the file is not rewritten.
@@ -183,11 +181,11 @@ test('addHudLines does not duplicate an entry, with or without the .swf extensio
 });
 
 test('addHudLines keeps LF files LF, a BOM, and lone names', () => {
-  assert.equal(hud.addHudLines('BuffsMeter\n', ['HUDEditor.swf']).content,
-    'BuffsMeter\nHUDEditor.swf\n');
-  assert.equal(hud.addHudLines('\uFEFFBuffsMeter\r\n', ['HUDEditor.swf']).content,
-    '\uFEFFBuffsMeter\r\nHUDEditor.swf\r\n');
-  assert.equal(hud.addHudLines('', ['BuffsMeter.swf']).content, 'BuffsMeter.swf');
+  assert.equal(hud.addHudLines('BuffsMeter\n', ['HUDEditor']).content,
+    'BuffsMeter\nHUDEditor\n');
+  assert.equal(hud.addHudLines('\uFEFFBuffsMeter\r\n', ['HUDEditor']).content,
+    '\uFEFFBuffsMeter\r\nHUDEditor\r\n');
+  assert.equal(hud.addHudLines('', ['BuffsMeter']).content, 'BuffsMeter');
 });
 
 test('removeHudLines removes only the named entry, extension or not', () => {
@@ -207,20 +205,20 @@ test('removeHudLines leaves an absent entry and the file alone', () => {
 
 test('reconcileHudLines adds enabled mods and drops uninstalled ones', () => {
   const result = hud.reconcileHudLines('HUDCondition\r\nManualWidget\r\n',
-    ['HUDEditor.swf'], ['HUDCondition.swf']);
+    ['HUDEditor'], ['HUDCondition.swf']);
 
-  assert.deepEqual(result.added, ['HUDEditor.swf']);
+  assert.deepEqual(result.added, ['HUDEditor']);
   assert.deepEqual(result.removed, ['HUDCondition']);
-  assert.equal(result.content, 'ManualWidget\r\nHUDEditor.swf\r\n');
+  assert.equal(result.content, 'ManualWidget\r\nHUDEditor\r\n');
 });
 
 test('reconcileHudLines keeps a pruned name a reinstalled mod needs again', () => {
   const result = hud.reconcileHudLines('ManualWidget\r\n',
-    ['HUDCondition.swf'], ['HUDCondition.swf']);
+    ['HUDCondition'], ['HUDCondition.swf']);
 
-  assert.deepEqual(result.added, ['HUDCondition.swf']);
+  assert.deepEqual(result.added, ['HUDCondition']);
   assert.deepEqual(result.removed, []);
-  assert.equal(result.content, 'ManualWidget\r\nHUDCondition.swf\r\n');
+  assert.equal(result.content, 'ManualWidget\r\nHUDCondition\r\n');
 });
 
 // ---------------------------------------------------------------------------
@@ -230,13 +228,13 @@ test('reconcileHudLines keeps a pruned name a reinstalled mod needs again', () =
 test('update adds the widget names of enabled mods', async () => {
   writeIni(SHIPPED_INI);
   const state = makeState({
-    mods: { editor: modWithWidgets(['HUDEditor.swf']) },
+    mods: { editor: modWithWidgets(['HUDEditor']) },
     modState: { editor: { enabled: true } },
   });
 
   await hud.updateHudModLoaderIni(makeApi(state));
 
-  assert.equal(readIni(), SHIPPED_INI + 'HUDEditor.swf\r\n');
+  assert.equal(readIni(), SHIPPED_INI + 'HUDEditor\r\n');
 });
 
 test('update does not duplicate a name that is already listed', async () => {
@@ -301,7 +299,7 @@ test('uninstall removes the line, and a later deployment cannot bring it back', 
 
   // Vortex emits will-remove-mods while the mod record still exists.
   hud.captureHudLinesForRemoval(api, GAME_ID, ['condition'], {});
-  assert.deepEqual(hud.getPrunedHudLines(state), ['HUDCondition.swf']);
+  assert.deepEqual(hud.getPrunedHudLines(state), ['HUDCondition']);
 
   // The mod is gone afterwards, so the next refresh drops its line.
   delete state.persistent.mods[GAME_ID].condition;
@@ -346,7 +344,7 @@ test('reinstalling the mod adds its line back', async () => {
   state.persistent.profiles.profile1.modState.condition = { enabled: true };
   await hud.updateHudModLoaderIni(api);
 
-  assert.equal(readIni().includes('HUDCondition.swf\r\n'), true);
+  assert.equal(readIni().includes('HUDCondition\r\n'), true);
 });
 
 test('a widget another enabled mod needs is not removed', async () => {
@@ -426,7 +424,7 @@ test('an install records the HUD widgets its archives provide', async () => {
   const attributes = result.instructions.filter((i) => i.type === 'attribute');
   assert.deepEqual(attributes, [
     { type: 'attribute', key: 'ba2archives', value: ['HUDCondition.ba2'] },
-    { type: 'attribute', key: 'hudwidgets', value: ['HUDCondition.swf'] },
+    { type: 'attribute', key: 'hudwidgets', value: ['HUDCondition'] },
   ]);
 });
 
@@ -444,7 +442,7 @@ test('an install records HUD widgets shipped as loose files in the mod archive',
   // The widget is loose in the .zip, and the loader's own HUDMenu is not a widget.
   const attributes = result.instructions.filter((i) => i.type === 'attribute');
   assert.deepEqual(attributes, [
-    { type: 'attribute', key: 'hudwidgets', value: ['76RadioHud.swf'] },
+    { type: 'attribute', key: 'hudwidgets', value: ['76RadioHud'] },
   ]);
 });
 

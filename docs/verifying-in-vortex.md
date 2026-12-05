@@ -13,8 +13,8 @@ what you did not check.
 | Disable it, toggle off | Its archives are removed, every other entry survives |
 | Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
 | HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
-| Install a HUD mod (e.g. BuffsMeter) | Its widget file name appears in `Data/hudmodloader.ini` |
-| Install a HUD mod that ships `interface/*.swf` loose in its archive | The same line is added, with no duplicate when HUDModLoader's ini already lists it without `.swf` |
+| Install a HUD mod (e.g. BuffsMeter) | Its widget name (without `.swf`) appears in `Data/hudmodloader.ini` |
+| Install a HUD mod that ships `interface/*.swf` loose in its archive | The same line is added, with no duplicate when HUDModLoader's ini already lists it |
 | Disable that HUD mod and deploy | The line is removed |
 | Re-enable it and deploy | The line comes back once |
 | Uninstall that HUD mod and deploy | The line is removed, and stays removed after the deployment restores HUDModLoader's ini |

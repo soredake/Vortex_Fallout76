@@ -242,7 +242,7 @@ test('migrateHudWidgets records the widget names of staged archives', async () =
 
   assert.deepEqual(dispatched.map((action) =>
     [action.type, action.modId, action.key, action.value]), [
-    ['SET_MOD_ATTRIBUTE', 'hud', 'hudwidgets', ['HUDCondition.swf']],
+    ['SET_MOD_ATTRIBUTE', 'hud', 'hudwidgets', ['HUDCondition']],
   ]);
 });
 
@@ -255,7 +255,7 @@ test('migrateHudWidgets records HUD widgets shipped as loose files', async () =>
   // The widget is loose in the staging folder, and HUDMenu belongs to the loader.
   assert.deepEqual(dispatched.map((action) =>
     [action.type, action.modId, action.key, action.value]), [
-    ['SET_MOD_ATTRIBUTE', 'loose', 'hudwidgets', ['76RadioHud.swf']],
+    ['SET_MOD_ATTRIBUTE', 'loose', 'hudwidgets', ['76RadioHud']],
   ]);
 });
 

@@ -145,11 +145,11 @@ never by stubbing them per file.
 - Fallout 76 archive files use `.ba2`.
 - HUDModLoader widget names come from the mod's own `interface/*.swf` files, loose
   in the mod archive or inside one of its `.ba2` archives, never from a table of mod
-  names in code. A line is the file name including `.swf`; HUDModLoader appends
-  `.swf` only when a line has none, so a bare shipped line and a recorded name are
-  the same widget and must not both be added. The installer records the names as
-  `hudwidgets`; `migrateHudWidgets` backfills mods installed before 2.6.0; and the
-  loader's own framework SWFs are not widgets.
+  names in code. A line is the file name without `.swf`: HUDModLoader appends the
+  extension itself, and the shipped ini uses the same bare names. A hand-written or
+  older line with `.swf` is the same widget and must not be added twice. The
+  installer records the names as `hudwidgets`; `migrateHudWidgets` backfills mods
+  installed before 2.6.0; and the loader's own framework SWFs are not widgets.
 - Standard Data subfolders include `interface`, `meshes`, `music`, `scripts`, `sound`,
   `strings`, `textures`, `materials`, `programs`, `video`, and `vis`; their internal
   structure must be retained.

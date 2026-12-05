@@ -12,8 +12,8 @@ dump of commit subjects.
 - HUD mods installed through Vortex are added to `Data/hudmodloader.ini`, the list
   of widgets HUDModLoader loads. A widget is an `interface/*.swf` shipped loose in
   the mod archive or inside one of its `.ba2` files, and its line is the file name
-  including `.swf`; HUDModLoader's own framework files are left out. An entry is
-  never duplicated, even against HUDModLoader's shipped lines that omit `.swf`.
+  without the `.swf` extension; HUDModLoader's own framework files are left out.
+  An entry is never duplicated, even against a hand-written line that keeps `.swf`.
   Disabling or uninstalling a mod removes its line, and the line stays gone after a
   deployment restores HUDModLoader's copy of the file. Lines that belong to no
   installed mod are never touched. Mods installed by an earlier version are filled

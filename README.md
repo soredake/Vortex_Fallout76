@@ -23,10 +23,10 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
 - **HUDModLoader support** — a HUD mod installed through Vortex is added to
   `Data/hudmodloader.ini`, the list HUDModLoader loads widgets from. A widget is an
   `interface/*.swf` shipped loose in the mod archive or inside one of its `.ba2`
-  files, and its line is the file name with the extension. No table of mod names is
-  maintained, and an entry is never duplicated, including against HUDModLoader's
-  shipped lines that omit `.swf`. Disabling or uninstalling a mod removes its line,
-  and lines that belong to no installed mod are left untouched.
+  files, and its line is the file name without the `.swf` extension. No table of mod
+  names is maintained, and an entry is never duplicated, including against a
+  hand-written line that keeps `.swf`. Disabling or uninstalling a mod removes its
+  line, and lines that belong to no installed mod are left untouched.
 - **INI maintenance** — creates `Fallout76Custom.ini` when missing (including the
   `bInvalidateOlderFiles=1` line mods need) and rewrites `sResourceArchive2List`
   after every profile change and every deployment.
@@ -140,7 +140,7 @@ ChatMod.ba2
   lists them, and an archive is only moved if a mod actually provides it.
 - **A HUD mod does not appear in `hudmodloader.ini`.** The widget has to be an
   `.swf` directly inside `interface/`, either loose in the mod archive or inside one
-  of its `.ba2` files; the line is its file name including `.swf`. A mod that puts
+  of its `.ba2` files; the line is its file name without `.swf`. A mod that puts
   the file in a subfolder or somewhere else has to be added to `hudmodloader.ini`
   by hand, as HUDModLoader's own instructions say.
 
