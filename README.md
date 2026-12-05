@@ -175,6 +175,7 @@ still need no install.
 
 ## Credits
 
+- torokoshka ([GitHub](https://github.com/soredake/) | [Nexus Mods](https://www.nexusmods.com/profile/torokoshka)) — current maintainer
 - Netrve — original adaption to Fallout 76
 - Pickysaurus ([GitHub](https://github.com/Pickysaurus) | [Nexus Mods](https://www.nexusmods.com/skyrim/users/31179975)) — initial INI support
 - MassimoMx ([GitHub](https://github.com/mxswat) | [Nexus Mods](https://www.nexusmods.com/fallout4/users/17996194)) — improved INI support
