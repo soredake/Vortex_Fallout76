@@ -5,6 +5,18 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Fixed
+
+- Vault keeps its managed files honest after a whole-codebase audit: the HUD and
+  UniMap INI writes are serialized per file and go through a temporary file and
+  rename, kept-file rescues remember one slot per installed mod, and paths that
+  would leave the game folder are refused.
+- A mod that ships two archives with one name is refused at install time instead
+  of silently overwriting one of them, and archive list entries are compared
+  without case, so a duplicate is kept once.
+
 ## [2.6.0] - 2026-12-05
 
 ### Added
