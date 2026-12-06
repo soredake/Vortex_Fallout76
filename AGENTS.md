@@ -125,9 +125,9 @@ never by stubbing them per file.
   conflict, because deployment would replace the other mod's file. (why:
   [invariants](docs/invariants.md#plain-mod-conflicts-are-refused))
 - Never `require` anything under `third_party/`: go through `lib/ba2.js`. After changing
-  the vendored source, the entry or `SOURCES`, run `npm run build:vendor`; the bundle is
-  committed and hash-checked, and CI rebuilds it to prove the committed bytes match the
-  sources. (why:
+  the vendored source or the entry, run `npm run build:vendor`; it derives the input list
+  from esbuild's resolve graph, and the bundle is committed and hash-checked, and CI
+  rebuilds it to prove the committed bytes match the sources. (why:
   [invariants](docs/invariants.md#the-ba2-reader-is-vendored-and-bundled))
 - A structurally damaged `.ba2` (bad magic, tables or a name table past the end)
   refuses the install: `util.UserCanceled` plus an error naming the archive, because the
