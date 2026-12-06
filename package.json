@@ -7,6 +7,7 @@
   "scripts": {
     "build:vendor": "node scripts/build-vendor.js",
     "package": "node scripts/package.js",
+    "prepare": "node scripts/install-hooks.js",
     "release": "node scripts/release.js",
     "release:check": "node scripts/release.js --check",
     "test": "node --test"

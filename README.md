@@ -176,6 +176,11 @@ npm test
 Tests run on Node.js 20+, need no dependencies, and stub the Vortex runtime so the
 extension logic can be exercised outside Vortex.
 
+`npm install` also points git at the committed `.githooks`, so a commit rebuilds the
+vendored bundle, runs the tests and fails when the rebuilt bundle is not staged. The
+hook is a local convenience only; CI runs the same gates on a fresh checkout, so a
+tree without it is still covered.
+
 ### BA2 reader
 
 Reading `.ba2` archives uses [ba2-toolkit](https://github.com/soredake/ba2-toolkit)
