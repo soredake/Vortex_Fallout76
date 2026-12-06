@@ -190,6 +190,10 @@ CI also runs a `package` job: `npm run package`, then checks the archive name ag
 `info.json`, its integrity, that every `lib/*.js` module and an `assets/` file are inside,
 and that no `test/`, `scripts/` or `dist/` entry shipped.
 
+`npm install` points git at the committed `.githooks` (`scripts/install-hooks.js`), so a
+commit rebuilds the vendored bundle first, then runs the tests and refuses an unstaged
+bundle. That is a local convenience; CI runs the same gates on a fresh checkout.
+
 Before finishing a change:
 
 1. `npm test`.
