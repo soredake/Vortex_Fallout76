@@ -1,10 +1,10 @@
 # AGENTS.md
 
-## Repository purpose
-
-Vortex game extension for Fallout 76: registers the game, installs mods (BA2 archives,
-DLL proxies, wrapper folders) and keeps the game's INI settings in step with the active
-profile. CommonJS JavaScript that runs inside Vortex's Electron/Node.js runtime.
+Repository-specific instructions for coding agents. Use
+[docs/development-guide.md](docs/development-guide.md) for the architecture map, Vortex
+API references and Fallout 76 integration facts; use [docs/invariants.md](docs/invariants.md)
+for the rationale behind behavior constraints. User-facing behavior is documented in
+[README.md](README.md).
 
 ## Runtime environment
 
@@ -19,62 +19,6 @@ profile. CommonJS JavaScript that runs inside Vortex's Electron/Node.js runtime.
   tests and CI, not a promise that Vortex ships that version.
 - `npm test` and `npm run package` must keep working with no `npm install`: CI runs both
   on a clean checkout, and the shipped zip carries no `node_modules`.
-
-## Key Vortex APIs used here
-
-- `vortex-api`: game registration, installers, mod types, settings, state selectors,
-  notifications, logging, file helpers.
-- `react` / `react-redux`: settings UI.
-- `winapi-bindings`: game discovery and registry access.
-- `semver`: migration version gates.
-- `vortex-parse-ini`: INI reading and writing.
-
-Use the imports already established in `index.js`; check Vortex's types or sources rather
-than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
-
-## Project layout
-
-- `index.js`: wiring only — game, installer, mod type, migrations, settings panel and
-  event handlers.
-- `lib/game.js`: shared constants (game ids, INI paths, standard Data folders, settings
-  keys, `MOD_TYPE_ROOT`).
-- `lib/installer.js`: install destinations (Data/ prefix, wrapper stripping, archives
-  moved out of subfolders of `Data/`), the `ba2archives` and `rootDlls` attributes, the
-  DLL conflict refusal, and keeping the user's `.ini` files and `UniMapConfig.xml` on
-  update or reinstall.
-- `lib/root-mod.js`: recognises mods that ship a root DLL and finds the DLLs an install
-  would overwrite.
-- `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader and classifies a
-  failure as damage or as a limitation of the reader (see the rule below).
-- `lib/hudmodloader.js`: maintains `Data/hudmodloader.ini` from the `hudwidgets`
-  attribute the installer records, which holds the `interface/*.swf` file names a
-  mod ships loose or inside its archives; it also remembers the names of uninstalled
-  mods and drops the lines of disabled ones.
-- `lib/unimap.js`: maintains `Data/UniMapConfig.xml` from the `unimapbooks`
-  attribute the installer records, which holds the `UniMap_MapBooks/*.xml` files a
-  mod ships and their page counts; it also remembers the books of uninstalled mods
-  and drops the entries of disabled ones.
-- `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`
-  before Vortex undeploys it.
-- `lib/custom-ini.js`: owns the platform's custom INI (Steam/Bethesda.net:
-  `Fallout76Custom.ini`; Xbox/Game Pass: `Project76Custom.ini`), including creation,
-  `sResourceArchive2List`, serialized writes and one-time `.bak`.
-- `lib/mod-order.js`: reads `mod-order.txt` and moves its archives to the end of the list.
-- `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net).
-- `lib/settings.js`: settings reducer and the Mods-page toggles.
-- `lib/migration.js`: the 2.0.0 `ba2archives` backfill, the 2.5.0 DLL mod-type
-  repair and the 2.6.0 HUD widget and UniMap map book backfills.
-- `third_party/ba2-toolkit`: vendored GPL-3.0 source; `VENDORED.md` has provenance and the
-  update steps.
-- `scripts/build-vendor.js`: esbuild build of the bundled CommonJS reader.
-- `scripts/package.js`: builds `dist/Vortex_Fallout76-<version>.zip`.
-- `info.json`, `CHANGELOG.md` (user-facing notes the release workflow publishes),
-  `README.md` (user-facing features, settings, troubleshooting).
-- `test/`: one suite per module, plus `helpers/vortex-stub.js` (Vortex-only modules) and
-  `helpers/context.js` (recording extension context for the wiring tests).
-- `assets/`: game and tool images.
-- `docs/`: repository documentation only. Not shipped; `FILES` in `scripts/package.js`
-  decides what ships.
 
 Behaviour belongs in a `lib/` module so tests can require it directly — there are no
 test-only exports. Tests reach Vortex-only modules through `test/helpers/vortex-stub.js`,
@@ -99,12 +43,13 @@ never by stubbing them per file.
 - Match game and archive paths case-insensitively and separator-normalized.
 - Avoid broad wrapper-folder stripping; check `test/install-paths.test.js` before
   changing destination behaviour.
+- Use existing imports for Vortex APIs; verify unfamiliar signatures against the types or
+  sources linked from [docs/links.md](docs/links.md) rather than guessing.
 - Dispatch actions instead of mutating shared Vortex state.
 - Keep notifications user-facing and actionable, with stable ids.
-- Touch the platform's Fallout 76 custom INI only inside `lib/custom-ini.js`, and never
-  let the parser create the file it writes. Select the INI from the discovered executable:
-  Steam/Bethesda.net uses `Fallout76Custom.ini`; Xbox/Game Pass uses `Project76Custom.ini`.
-  (why: [invariants](docs/invariants.md#platform-custom-ini))
+- Touch the platform custom INI only inside `lib/custom-ini.js`, and never let the parser
+  create the file it writes. Use the discovered executable to select the target; see
+  [the platform custom INI invariant](docs/invariants.md#platform-custom-ini).
 - A deployed mod's `.ini` files and `UniMapConfig.xml` belong to the user: rescue them
   on `will-remove-mods` with an `onAsync` handler, write them over the extracted copies,
   resolve the deployed path from the mod's type, drop kept copies only on
@@ -151,36 +96,6 @@ never by stubbing them per file.
   the only copy of the list; local and release builds both use it.
 - The zip is written by `scripts/zip.js`; keep the writer dependency-free and
   deterministic.
-
-## Fallout 76 specifics
-
-- The game ID is `fallout76`.
-- Steam app ID: `1151340`.
-- Xbox package ID: `BethesdaSoftworks.Fallout76-PC`.
-- The default mod-data folder is `Data`.
-- Fallout 76 archive files use `.ba2`.
-- HUDModLoader widget names come from the mod's own `interface/*.swf` files, loose
-  in the mod archive or inside one of its `.ba2` archives, never from a table of mod
-  names in code. A line is the file name without `.swf`: HUDModLoader appends the
-  extension itself, and the shipped ini uses the same bare names. A hand-written or
-  older line with `.swf` is the same widget and must not be added twice. The
-  installer records the names as `hudwidgets`; `migrateHudWidgets` backfills mods
-  installed before 2.6.0; and the loader's own framework SWFs are not widgets.
-- UniMap map books are listed in `Data/UniMapConfig.xml`, which is XML and not an INI:
-  the books live in the `<MapBooks>` element, and each one is a `<MapBook>` element
-  with its page count in the `<MapPages>` element that follows it. A book is an
-  `.xml` file in `UniMap_MapBooks/`, shipped loose in the mod archive, and its page
-  count is the highest `<Map Page="N">` number in it. The installer records the books
-  as `unimapbooks`; `migrateUnimapBooks` backfills mods installed before 2.6.0.
-  `<MapBooksPitt>` (The Pitt) is a list of its own and is left alone.
-- Standard Data subfolders include `interface`, `meshes`, `music`, `scripts`, `sound`,
-  `strings`, `textures`, `materials`, `programs`, `video`, and `vis`; their internal
-  structure must be retained.
-- The platform's custom INI is maintained under `My Games/Fallout 76` in the Vortex
-  documents path: Steam/Bethesda.net uses `Fallout76Custom.ini`; Xbox/Game Pass uses
-  `Project76Custom.ini`.
-- Game executable detection must support Steam (`Fallout76.exe`) and Xbox
-  (`Project76_GamePass.exe`).
 
 ## Testing
 

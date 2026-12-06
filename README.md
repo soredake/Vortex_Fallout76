@@ -169,8 +169,9 @@ ChatMod.ba2
 
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the repository layout, coding conventions and the
-manual verification checklist used before a release.
+See [docs/development-guide.md](docs/development-guide.md) for the repository layout,
+Vortex API references and Fallout 76 integration facts. See [AGENTS.md](AGENTS.md) for
+agent coding conventions and the manual verification checklist.
 
 ```bash
 npm test
