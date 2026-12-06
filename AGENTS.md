@@ -105,9 +105,10 @@ do not pass a directory or glob, because Windows shells do not expand globs. Tes
 Vortex-only modules so installer behaviour runs in plain Node.js; do not add Vortex
 runtime dependencies to test setup when a stub or a pure function is enough.
 
-CI also runs a `package` job: `npm run package`, then checks the archive name against
-`info.json`, its integrity, that every `lib/*.js` module and an `assets/` file are inside,
-and that no `test/`, `scripts/` or `dist/` entry shipped.
+CI also runs a `package` job: builds the archive, checks its name against `info.json`
+and its ZIP integrity, verifies every path from `node scripts/package.js --list` is
+present, requires the core files and an `assets/` entry, and rejects `test/`, `scripts/`
+and `dist/` entries.
 
 `npm install` points git at the committed `.githooks` (`scripts/install-hooks.js`), so a
 commit rebuilds the vendored bundle first, then runs the tests and refuses an unstaged

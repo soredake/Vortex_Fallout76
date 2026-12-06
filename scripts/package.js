@@ -6,7 +6,7 @@
 // Run with `npm run package`. The release workflow runs the same script and uploads
 // its output, so FILES and SKIP below are the only list of what ships: anything the
 // extension loads at runtime must be listed here, or the packaged build breaks where
-// the repository does not. `npm run package -- --list` prints the file names instead,
+// the repository does not. `node scripts/package.js --list` prints the file names instead,
 // which the CI package check compares against the built archive.
 
 const fs = require('node:fs');
