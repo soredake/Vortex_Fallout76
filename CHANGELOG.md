@@ -150,6 +150,3 @@ dump of commit subjects.
 - Stale `.ba2` entries from disabled or uninstalled mods are removed from
   `Fallout76Custom.ini`.
 - `Data/` prefixes are stripped on install, preventing `Data/Data/` nesting.
-
-Earlier versions are listed on the
-[releases page](https://github.com/soredake/Vortex_Fallout76/releases).
