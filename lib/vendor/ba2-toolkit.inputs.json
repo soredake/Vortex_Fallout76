@@ -1,0 +1,10 @@
+[
+  "scripts/vendor-entry.js",
+  "third_party/ba2-toolkit/src/ba2/dds.ts",
+  "third_party/ba2-toolkit/src/ba2/dxgi.ts",
+  "third_party/ba2-toolkit/src/ba2/format.ts",
+  "third_party/ba2-toolkit/src/ba2/lz4.ts",
+  "third_party/ba2-toolkit/src/ba2/paths.ts",
+  "third_party/ba2-toolkit/src/ba2/reader.ts",
+  "third_party/ba2-toolkit/src/ba2/source.ts"
+]

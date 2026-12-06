@@ -151,7 +151,10 @@ CommonJS and upstream is TypeScript ESM.
 The bundle is committed. Vortex never runs a build or an install, and this repository's
 tests, packaging and CI all work on a clean checkout with no `npm install` and no
 network; the bundle hash in its banner is what keeps that honest (`test/ba2.test.js`
-fails when the vendored source and the bundle disagree).
+fails when the vendored source and the bundle disagree). The hashed input list is
+taken from esbuild's own resolve graph and recorded in
+`lib/vendor/ba2-toolkit.inputs.json`, so a module upstream starts importing is
+hashed without anyone updating a list by hand.
 
 `extract.ts` is deliberately excluded: it starts worker threads from a file next to
 itself (`new URL('./worker.js', import.meta.url)`), which a single-file bundle cannot

@@ -33,7 +33,10 @@ the same commit shows nothing).
 1. Copy the changed files from upstream `src/ba2/` (`format.ts`, `reader.ts`,
    `source.ts`, `dds.ts`, `dxgi.ts`, `lz4.ts`, `paths.ts`) over the ones here, and
    note the new commit in this file and in `scripts/build-vendor.js`.
-2. Add any newly imported module to `SOURCES` in `scripts/build-vendor.js`.
-3. Run `npm install` once (esbuild is a dev dependency), then `npm run build:vendor`.
-4. Run `npm test`. The bundle records a hash of its inputs, and `test/ba2.test.js`
-   fails when the committed bundle no longer matches the vendored source.
+2. Run `npm install` once (esbuild is a dev dependency), then `npm run build:vendor`.
+   The build takes the hashed input list from esbuild's own resolve graph and
+   records it in `lib/vendor/ba2-toolkit.inputs.json`, so a module upstream starts
+   importing needs no manual listing anywhere.
+3. Run `npm test`. The bundle records a hash of its inputs, and `test/ba2.test.js`
+   fails when the committed bundle no longer matches the vendored source — including
+   when upstream rewords an error message that `lib/ba2.js` classifies by text.

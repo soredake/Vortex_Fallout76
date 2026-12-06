@@ -9,6 +9,10 @@
 // `npm run build:vendor` after changing anything under third_party/ba2-toolkit or
 // the entry; the bundle records a hash of its inputs and test/ba2.test.js fails
 // when the two no longer match.
+//
+// The hashed inputs come from esbuild's own resolve graph (its metafile), not
+// from a list kept by hand: when upstream adds an import, the new module is
+// hashed automatically instead of silently escaping the staleness gate.
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -18,21 +22,15 @@ const repoRoot = path.join(__dirname, '..');
 
 const ENTRY = 'scripts/vendor-entry.js';
 const OUTFILE = 'lib/vendor/ba2-toolkit.cjs';
+// The build writes the file list it hashed here, so inputHash() can recompute the
+// hash without esbuild being installed (the staleness test in test/ba2.test.js
+// runs on a clean checkout). Lives beside the bundle so the CI `git diff
+// --exit-code lib/vendor` gate covers it too.
+const INPUT_LIST = 'lib/vendor/ba2-toolkit.inputs.json';
 
 // Upstream commit the vendored files come from; see third_party/ba2-toolkit/VENDORED.md.
 const UPSTREAM = 'https://github.com/soredake/ba2-toolkit';
 const UPSTREAM_COMMIT = '44d9ce328085fd634a654f5fb220515e29fa6fed';
-
-// Every file that ends up in the bundle, in a fixed order so the hash is stable.
-const SOURCES = [
-  'format.ts',
-  'reader.ts',
-  'source.ts',
-  'dds.ts',
-  'dxgi.ts',
-  'lz4.ts',
-  'paths.ts',
-].map((file) => `third_party/ba2-toolkit/src/ba2/${file}`);
 
 /**
  * SHA-256 over input file contents. Contents are hashed in their canonical LF
@@ -50,17 +48,36 @@ function hashInputs(inputs) {
   return hash.digest('hex');
 }
 
-/**
- * SHA-256 over the entry and every vendored source file.
- *
- * This is the staleness check: it depends only on the inputs, so it can be
- * recomputed by a test without esbuild being installed.
- */
-function inputHash() {
-  return hashInputs([ENTRY, ...SOURCES].map((file) => ({
+function hashFiles(files) {
+  return hashInputs(files.map((file) => ({
     file,
     content: fs.readFileSync(path.join(repoRoot, file)).toString('utf8'),
   })));
+}
+
+/**
+ * The input list the committed bundle was built from. Missing or malformed means
+ * the bundle itself is also suspect: rebuild before trusting the hash.
+ */
+function readInputList() {
+  const listPath = path.join(repoRoot, INPUT_LIST);
+  let list;
+  try {
+    list = JSON.parse(fs.readFileSync(listPath, 'utf8'));
+  } catch (err) {
+    throw new Error(
+      `${INPUT_LIST} is missing or unreadable (${err.message}); run \`npm run build:vendor\``);
+  }
+  if (!Array.isArray(list) || list.length === 0 ||
+      !list.every((file) => typeof file === 'string')) {
+    throw new Error(`${INPUT_LIST} does not hold a file list; run \`npm run build:vendor\``);
+  }
+  return list;
+}
+
+/** The hash recorded in the committed bundle's banner. */
+function inputHash() {
+  return hashFiles(readInputList());
 }
 
 /**
@@ -80,6 +97,35 @@ function resolveVendoredTypeScript() {
   };
 }
 
+function buildOptions() {
+  return {
+    entryPoints: [path.join(repoRoot, ENTRY)],
+    outfile: path.join(repoRoot, OUTFILE),
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    target: 'node20',
+    logLevel: 'warning',
+    legalComments: 'none',
+    plugins: [resolveVendoredTypeScript()],
+  };
+}
+
+/**
+ * The files the bundle is built from, as repo-root-relative POSIX paths sorted
+ * for a stable hash, taken from esbuild's resolve graph.
+ */
+function metafileInputs(metafile) {
+  const files = Object.keys(metafile.inputs)
+    .map((key) => path.relative(repoRoot, path.resolve(key)).replace(/\\/g, '/'))
+    .filter((file) => !file.startsWith('..'))
+    .sort();
+  if (!files.includes(ENTRY)) {
+    throw new Error('esbuild did not report the entry point among its inputs');
+  }
+  return files;
+}
+
 function banner(hash) {
   return [
     '/*!',
@@ -96,28 +142,22 @@ function banner(hash) {
 async function main() {
   const esbuild = require('esbuild');
 
-  const hash = inputHash();
-  const outfile = path.join(repoRoot, OUTFILE);
-  fs.mkdirSync(path.dirname(outfile), { recursive: true });
+  // First pass only learns the input closure: the banner depends on the hash,
+  // and the hash depends on the inputs, which only esbuild knows for sure.
+  const learned = await esbuild.build({ ...buildOptions(), metafile: true, write: false });
+  const files = metafileInputs(learned.metafile);
 
-  await esbuild.build({
-    entryPoints: [path.join(repoRoot, ENTRY)],
-    outfile,
-    bundle: true,
-    format: 'cjs',
-    platform: 'node',
-    target: 'node20',
-    logLevel: 'warning',
-    legalComments: 'none',
-    banner: { js: banner(hash) },
-    plugins: [resolveVendoredTypeScript()],
-  });
+  fs.writeFileSync(
+    path.join(repoRoot, INPUT_LIST),
+    `${JSON.stringify(files, null, 2)}\n`);
 
-  const { size } = fs.statSync(outfile);
-  console.log(`Built ${OUTFILE}: ${(size / 1024).toFixed(1)} KiB (${SOURCES.length + 1} inputs)`);
+  await esbuild.build({ ...buildOptions(), banner: { js: banner(hashFiles(files)) } });
+
+  const { size } = fs.statSync(path.join(repoRoot, OUTFILE));
+  console.log(`Built ${OUTFILE}: ${(size / 1024).toFixed(1)} KiB (${files.length} inputs)`);
 }
 
-module.exports = { inputHash, hashInputs, ENTRY, OUTFILE, SOURCES, UPSTREAM_COMMIT };
+module.exports = { inputHash, hashInputs, ENTRY, OUTFILE, INPUT_LIST, UPSTREAM_COMMIT };
 
 if (require.main === module) {
   main().catch((err) => {

@@ -9,3 +9,7 @@
 # shellcheck (SC1017) and can break the shebang on Unix, so always check them out
 # with LF. Their content is untouched.
 .githooks/* text eol=lf
+
+# The vendored bundle is generated: keep its bytes identical on every platform so
+# the CI rebuild (`git diff --exit-code lib/vendor`) compares like with like.
+lib/vendor/ba2-toolkit.cjs text eol=lf

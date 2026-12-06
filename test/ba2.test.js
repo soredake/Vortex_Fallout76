@@ -10,7 +10,8 @@ const { install } = require('./helpers/vortex-stub');
 const { writeGnrlArchive } = require('./helpers/ba2-fixture');
 
 const stub = install();
-const { isAvailable, describeArchive, listEntries, inspectArchives } =
+const { isAvailable, describeArchive, listEntries, inspectArchives,
+  BROKEN_MESSAGES, LIMIT_MESSAGES } =
   require(path.join(__dirname, '..', 'lib', 'ba2.js'));
 const { installAndRegisterArchives } = require(path.join(__dirname, '..', 'lib', 'installer.js'));
 const { inputHash, hashInputs, OUTFILE, UPSTREAM_COMMIT } =
@@ -324,4 +325,118 @@ test('the vendored input hash is independent of line endings', () => {
   const crlfInputs = [{ file: 'scripts/vendor-entry.js', content: crlf }];
 
   assert.equal(hashInputs(inputs), hashInputs(crlfInputs));
+});
+
+/** Minimal BA2 header with the fields `readHeader` looks at. */
+function ba2Header(version, kind, fileCount, nameTableOffset) {
+  const header = Buffer.alloc(24);
+  header.write('BTDX', 0, 'latin1');
+  header.writeUInt32LE(version, 4);
+  header.write(kind, 8, 4, 'latin1');
+  header.writeUInt32LE(fileCount, 12);
+  header.writeBigUInt64LE(BigInt(nameTableOffset), 16);
+  return header;
+}
+
+function writeFile(file, buffer) {
+  nodeFs.writeFileSync(file, buffer);
+  return file;
+}
+
+/**
+ * One fixture per classification pattern an archive can produce on open. Each
+ * entry is `[needle, problem, make]`: `needle` is a substring of the pattern's
+ * source that picks the fixture, and `make` writes the archive and returns its
+ * path. Payload-level patterns have no fixture — the extension reads headers
+ * only — so the registry test checks those against the vendored source instead.
+ */
+const REGISTRY = [
+  ['file is too small', 'broken', (dir) =>
+    writeFile(path.join(dir, 'tiny.ba2'), Buffer.from('BTDX'))],
+  ['not a BA2 archive', 'broken', (dir) =>
+    writeFile(path.join(dir, 'bogus.ba2'), Buffer.alloc(64, 0x41))],
+  // Version 2 promises an 8-byte header extension the file does not have.
+  ['truncated .*header', 'broken', (dir) =>
+    writeFile(path.join(dir, 'truncated.ba2'), ba2Header(2, 'GNRL', 0, 0))],
+  ['implausible file count', 'broken', (dir) =>
+    writeFile(path.join(dir, 'counts.ba2'), ba2Header(1, 'GNRL', 0x7fffffff, 0))],
+  ['record table needs', 'broken', (dir) =>
+    writeFile(path.join(dir, 'table.ba2'), ba2Header(1, 'GNRL', 1000, 0))],
+  // One DX10 record promising two chunks, with only the first chunk present.
+  ['unexpected end of archive inside the record table', 'broken', (dir) => {
+    const record = Buffer.alloc(24);
+    record.write('dds\0', 4, 4, 'latin1');
+    record.writeUInt8(2, 13); // chunk count
+    record.writeUInt16LE(0x18, 14); // the implemented DX10 chunk header size
+    return writeFile(path.join(dir, 'chunks.ba2'),
+      Buffer.concat([ba2Header(1, 'DX10', 1, 0), record, Buffer.alloc(24)]));
+  }],
+  ['name table offset', 'broken', (dir) =>
+    writeFile(path.join(dir, 'names.ba2'), ba2Header(1, 'GNRL', 0, 1000))],
+  ['name table is truncated', 'broken', (dir) => {
+    const file = writeGnrlArchive(path.join(dir, 'cut-names.ba2'),
+      [{ path: 'interface/a.swf', data: Buffer.from('swf') }]);
+    return writeFile(file, nodeFs.readFileSync(file).subarray(0, -10));
+  }],
+  ['unsupported BA2 version', 'limit', (dir) =>
+    patched(writeGnrlArchive(path.join(dir, 'v99.ba2'),
+      [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+      (buffer) => buffer.writeUInt32LE(99, 4))],
+  ['unsupported archive type', 'limit', (dir) =>
+    patched(writeGnrlArchive(path.join(dir, 'kind.ba2'),
+      [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+      (buffer) => buffer.write('XXXX', 8, 'latin1'))],
+  ['GNMF archives', 'limit', (dir) =>
+    patched(writeGnrlArchive(path.join(dir, 'gnmf.ba2'),
+      [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+      (buffer) => buffer.write('GNMF', 8, 'latin1'))],
+  ['only single 0x10 byte chunks', 'limit', (dir) =>
+    patched(writeGnrlArchive(path.join(dir, 'gnrl-chunks.ba2'),
+      [{ path: 'interface/a.swf', data: Buffer.from('swf') }]),
+      (buffer) => buffer.writeUInt8(2, 24 + 13))],
+  ['unsupported texture chunk header size', 'limit', (dir) =>
+    writeDx10Archive(path.join(dir, 'tex.ba2'))],
+  ['only zlib', 'limit', (dir) => {
+    // A version 3 header claiming the unsupported compression method 1.
+    const v3 = Buffer.concat([ba2Header(3, 'GNRL', 0, 0), Buffer.alloc(12)]);
+    v3.writeUInt32LE(1, 32); // header.compressionMethod, at 24 + 8
+    return writeFile(path.join(dir, 'v3-codec.ba2'), v3);
+  }],
+];
+
+test('every classification pattern still names an error the reader produces', () => {
+  const vendored = nodeFs
+    .readdirSync(path.join(repoRoot, 'third_party', 'ba2-toolkit', 'src', 'ba2'))
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => nodeFs.readFileSync(
+      path.join(repoRoot, 'third_party', 'ba2-toolkit', 'src', 'ba2', file), 'utf8'))
+    .join('\n');
+
+  for (const [pattern, problem] of [
+    ...BROKEN_MESSAGES.map((entry) => [entry, 'broken']),
+    ...LIMIT_MESSAGES.map((entry) => [entry, 'limit']),
+  ]) {
+    const fixture = REGISTRY.find(([needle]) => pattern.source.includes(needle));
+    if (fixture === undefined) {
+      // A payload-level pattern the header-only reader cannot reach. The bundle
+      // is byte-checked against these sources, so this still catches a rewording.
+      assert.ok(vendored.match(pattern),
+        `${pattern} no longer appears in the vendored source; recheck its classification`);
+      continue;
+    }
+
+    const described = describeArchive(fixture[2](tempRoot));
+    assert.equal(described.ok, false, `${pattern}: fixture was unexpectedly readable`);
+    assert.match(described.error, pattern);
+    assert.equal(described.problem, problem,
+      `${described.error} classified ${described.problem}, expected ${problem}`);
+  }
+});
+
+test('VENDORED.md records the same upstream commit as the build script', () => {
+  const doc = nodeFs.readFileSync(
+    path.join(repoRoot, 'third_party', 'ba2-toolkit', 'VENDORED.md'), 'utf8');
+  const recorded = doc.match(/Commit: `([0-9a-f]{40})`/);
+  assert.ok(recorded, 'VENDORED.md names the vendored upstream commit');
+  assert.equal(recorded[1], UPSTREAM_COMMIT);
 });
