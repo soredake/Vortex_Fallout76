@@ -425,18 +425,18 @@ test('the installer records archives but keeps no .ini list of its own', async (
 test('an archive in a subfolder of Data is installed directly in Data', async () => {
   // Two top-level folders, so the single-wrapper-folder flattening does not apply and
   // the archive really would be deployed to Data/ModName/Mod.ba2.
-  seedExtract({ 'ModName/Mod.ba2': emptyArchive(), 'Docs/readme.txt': '' });
+  seedExtract({ 'ModName/Mod.ba2': emptyArchive(), 'Docs/readme.txt': '', 'Docs/INSTALL.txt': '' });
   const notifications = [];
   const state = makeState();
   const api = makeApi(state);
   api.sendNotification = (notification) => notifications.push(notification);
 
   const result = await runInstall(state, undefined,
-    { files: ['ModName/Mod.ba2', 'Docs/readme.txt'], api });
+    { files: ['ModName/Mod.ba2', 'Docs/readme.txt', 'Docs/INSTALL.txt'], api });
 
   const copies = result.instructions.filter((i) => i.type === 'copy');
   // The game only loads archives from Data/ itself, so only the archive moves; the
-  // readme is documentation and is not deployed.
+  // readme and install notes are documentation and are not deployed.
   assert.deepEqual(copies, [
     { type: 'copy', source: 'ModName/Mod.ba2', destination: 'Mod.ba2' },
   ]);

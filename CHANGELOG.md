@@ -27,6 +27,8 @@ dump of commit subjects.
   they do not embed the HUDTools classes.
 - SWFs compressed with LZMA (`ZWS`) are read as well as zlib (`CWS`) and
   uncompressed (`FWS`) files, so a ZWS HUD widget is still recognized.
+- `README` and `INSTALL` documentation files in a mod archive are no longer
+  deployed into the game folder.
 
 ### Added
 
