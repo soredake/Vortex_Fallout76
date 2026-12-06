@@ -15,3 +15,4 @@
 # with like. The build writes LF, so a CRLF checkout would dirty the tree on each run.
 lib/vendor/ba2-toolkit.cjs text eol=lf
 lib/vendor/ba2-toolkit.inputs.json text eol=lf
+lib/vendor/lzma-decompress.cjs text eol=lf -whitespace
