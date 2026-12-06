@@ -16,6 +16,8 @@ what you did not check.
 | Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
 | HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
 | Install a HUD mod (e.g. BuffsMeter) | Its widget name (without `.swf`) appears in `Data/hudmodloader.ini` |
+| Install a mod that replaces a game interface `.swf` without HUDTools or a HUDMenu-host assertion | No line is added: only SWFs embedding the HUDTools classes or asserting `requires-HUDMenu-host!` are widgets |
+| Install Auto Casual Team's HUDModLoader build | `AutoCasualTeam` is added even though the SWF does not embed `SharedHUDTools` |
 | Install a HUD mod that ships `interface/*.swf` loose in its archive | The same line is added, with no duplicate when HUDModLoader's ini already lists it |
 | Install UniMap and Sample Maps, including an old `mapmenu` line in the INI | `mapmenu` is removed and not re-added; other lines remain intact |
 | Disable that HUD mod and deploy | The line is removed |

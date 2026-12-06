@@ -27,11 +27,15 @@ platform's custom INI in sync with whatever is currently deployed.
 - **HUDModLoader support** — a HUD mod installed through Vortex is added to
   `Data/hudmodloader.ini`, the list HUDModLoader loads widgets from. A widget is an
   `interface/*.swf` shipped loose in the mod archive or inside one of its `.ba2`
-  files, and its line is the file name without the `.swf` extension. The map-menu
-  replacement `mapmenu.swf` (used by UniMap) is not a HUD widget and is excluded. No
-  table of mod names is maintained, and an entry is never duplicated, including
-  against a hand-written line that keeps `.swf`. Disabling or uninstalling a mod
-  removes its line, and lines that belong to no installed mod are left untouched.
+  files whose ActionScript embeds the HUDTools classes (`SharedHUDTools` and its
+  Shared API dependencies) or asserts `requires-HUDMenu-host!` because it needs the
+  loader's HUDMenu host, and its line is the file name without the `.swf`
+  extension. Checking the ActionScript is what keeps the game's own interface SWFs,
+  which share the prerequisite classes, out of the list; the map-menu replacement
+  `mapmenu.swf` (used by UniMap) is excluded by name as well. No table of mod names
+  is maintained, and an entry is never duplicated, including against a hand-written
+  line that keeps `.swf`. Disabling or uninstalling a mod removes its line, and lines
+  that belong to no installed mod are left untouched.
 - **UniMap support** — a UniMap map book mod installed through Vortex is added to
   `Data/UniMapConfig.xml`, the list UniMap loads map books from. A map book is a
   `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and its entry is
@@ -158,8 +162,12 @@ ChatMod.ba2
   lists them, and an archive is only moved if a mod actually provides it.
 - **A HUD mod does not appear in `hudmodloader.ini`.** The widget has to be an
   `.swf` directly inside `interface/`, either loose in the mod archive or inside one
-  of its `.ba2` files; the line is its file name without `.swf`. A mod that puts
-  the file in a subfolder or somewhere else has to be added to `hudmodloader.ini`
+  of its `.ba2` files, and its ActionScript has to embed the HUDTools classes
+  (`SharedHUDTools`, `Shared.GlobalFunc`, `Shared.HUDModes`,
+  `Shared.AS3.Data.BSUIDataManager`, `Shared.AS3.Data.UIDataFromClient`) or assert
+  `requires-HUDMenu-host!` for a build that needs the loader's HUDMenu host; the line
+  is its file name without `.swf`. A mod that puts the file in a subfolder, omits
+  both, or ships some other interface SWF has to be added to `hudmodloader.ini`
   by hand, as HUDModLoader's own instructions say.
 - **A UniMap map book does not appear in `UniMapConfig.xml`.** The map book XML has to
   be loose in the mod archive, inside a `UniMap_MapBooks/` folder; it is not read out of

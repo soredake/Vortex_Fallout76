@@ -8,6 +8,16 @@ const path = require('node:path');
 
 const { install, createStubModules } = require('./helpers/vortex-stub');
 const { writeGnrlArchive } = require('./helpers/ba2-fixture');
+const { makeSwf } = require('./helpers/swf-fixture');
+
+// The classes the HUDTools modder guide requires a HUDModLoader widget to embed.
+const HUDTOOLS_CLASSES = [
+  'SharedHUDTools',
+  'Shared.GlobalFunc',
+  'Shared.HUDModes',
+  'Shared.AS3.Data.BSUIDataManager',
+  'Shared.AS3.Data.UIDataFromClient',
+];
 
 const baseVortexApi = createStubModules()['vortex-api'];
 
@@ -124,7 +134,10 @@ function writeStaged(modFolder, files) {
   for (const file of files) {
     const target = path.join(staging, modFolder, file);
     nodeFs.mkdirSync(path.dirname(target), { recursive: true });
-    nodeFs.writeFileSync(target, 'x');
+    const data = file.toLowerCase().endsWith('.swf')
+      ? makeSwf({ classNames: HUDTOOLS_CLASSES })
+      : 'x';
+    nodeFs.writeFileSync(target, data);
   }
 }
 
@@ -240,8 +253,12 @@ test('migrateHudWidgets records the widget names of staged archives', async () =
   // The archive lives in a subfolder, as some mods package it; the staging folder is
   // the only place the names can be read from for an existing install.
   writeGnrlArchive(path.join(staging, 'HUD Mod', 'Archives', 'HUDCondition.ba2'), [
-    { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
+    { path: 'interface/HUDCondition.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
     { path: 'interface/hudmenu.swf', data: Buffer.from('swf') },
+    // A game interface SWF with only the shared prerequisites is not a widget.
+    { path: 'interface/GameInterface.swf', data: makeSwf({
+      classNames: HUDTOOLS_CLASSES.filter((name) => name !== 'SharedHUDTools'),
+    }) },
     { path: 'meshes/hud.nif', data: Buffer.from('nif') },
   ]);
   const { api } = makeDllApi({ hud: { id: 'hud', installationPath: 'HUD Mod' } });
@@ -297,13 +314,33 @@ test('migrateHudWidgets skips mods that already carry the attribute', async () =
   assert.deepEqual(dispatched, []);
 });
 
+test('migrateHudWidgets records a HUDModLoader build that requires a HUDMenu host', async () => {
+  writeGnrlArchive(path.join(staging, 'Auto Team', 'AutoCasualTeam.ba2'), [
+    {
+      path: 'interface/AutoCasualTeam.swf',
+      data: makeSwf({
+        classNames: ['AutoCasualTeam', 'Shared.AS3.Data.BSUIDataManager'],
+        stringLiterals: ['requires-HUDMenu-host!'],
+      }),
+    },
+  ]);
+  const { api } = makeDllApi({ auto: { id: 'auto', installationPath: 'Auto Team' } });
+
+  await migrateHudWidgets(api, '2.6.0');
+
+  assert.deepEqual(dispatched.map((action) =>
+    [action.type, action.modId, action.key, action.value]), [
+    ['SET_MOD_ATTRIBUTE', 'auto', 'hudwidgets', ['AutoCasualTeam']],
+  ]);
+});
+
 test('migrateHudWidgets does nothing on versions that already record widgets', async () => {
   writeGnrlArchive(path.join(staging, 'HUD Mod', 'HUDCondition.ba2'), [
     { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
   ]);
   const { api } = makeDllApi({ hud: { id: 'hud', installationPath: 'HUD Mod' } });
 
-  await migrateHudWidgets(api, '2.6.0');
+  await migrateHudWidgets(api, '2.6.1');
 
   assert.deepEqual(dispatched, []);
 });

@@ -74,10 +74,16 @@ The upstream links are collected in [docs/links.md](links.md).
   documents path. Filename selection and ownership are described in
   [the platform custom INI invariant](invariants.md#platform-custom-ini).
 - HUDModLoader widget names come from the mod's own `interface/*.swf` files, loose in
-  the mod archive or inside its `.ba2` archives. The INI line is the bare filename
-  without `.swf`; a hand-written or older line with the extension represents the same
-  widget. The loader's framework SWFs and the map-menu replacement `mapmenu.swf` are
-  not widgets.
+  the mod archive or inside its `.ba2` archives. The reader accepts uncompressed
+  (`FWS`), zlib (`CWS`) and LZMA (`ZWS`) SWFs. A file is only a widget when its
+  ActionScript embeds the HUDTools classes (`SharedHUDTools` and the Shared API
+  dependencies from the HUDTools modder guide) or asserts `requires-HUDMenu-host!`
+  because it needs the loader's HUDMenu host (Auto Casual Team's HUDModLoader build
+  does this); the game's own interface SWFs have the shared prerequisites but not
+  `SharedHUDTools`, so the location alone is not enough.
+  The INI line is the bare filename without `.swf`; a hand-written or older line with
+  the extension represents the same widget. The loader's framework SWFs and the
+  map-menu replacement `mapmenu.swf` are not widgets.
 - UniMap map books are loose `.xml` files under `UniMap_MapBooks/`. In
   `Data/UniMapConfig.xml`, books live in `<MapBooks>` as `<MapBook>` elements, and the
   page count is the highest `<Map Page="N">` number in the book. `<MapBooksPitt>` is a

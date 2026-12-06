@@ -16,6 +16,18 @@ const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
 const { writeGnrlArchive } = require('./helpers/ba2-fixture');
+const { makeSwf } = require('./helpers/swf-fixture');
+
+// The classes the HUDTools modder guide requires a HUDModLoader widget to embed.
+const HUDTOOLS_CLASSES = [
+  'SharedHUDTools',
+  'Shared.GlobalFunc',
+  'Shared.HUDModes',
+  'Shared.AS3.Data.BSUIDataManager',
+  'Shared.AS3.Data.UIDataFromClient',
+];
+// The shared prerequisites, which most of the game's own interface SWFs contain.
+const PREREQUISITE_CLASSES = HUDTOOLS_CLASSES.filter((name) => name !== 'SharedHUDTools');
 
 const stub = install();
 // The extension updates the list for the active profile.
@@ -158,14 +170,30 @@ test('widgetNamesFromEntries drops the extension, whatever its case', () => {
 
 test('widgetNamesFromArchive reads a real archive and reports a bad one as empty', () => {
   const archive = writeGnrlArchive(path.join(gamePath, 'HUD Condition.ba2'), [
-    { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
+    { path: 'interface/HUDCondition.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
     { path: 'interface/hudmenu.swf', data: Buffer.from('swf') },
+    // A game interface SWF has the shared prerequisites but is not a HUDTools widget.
+    { path: 'interface/GameInterface.swf', data: makeSwf({ classNames: PREREQUISITE_CLASSES }) },
   ]);
   assert.deepEqual(hud.widgetNamesFromArchive(archive), ['HUDCondition']);
 
   const bogus = path.join(gamePath, 'renamed.ba2');
   nodeFs.writeFileSync(bogus, Buffer.alloc(64, 0x41));
   assert.deepEqual(hud.widgetNamesFromArchive(bogus), []);
+});
+
+test('widgetNamesFromArchive recognizes a HUDModLoader build that requires a HUDMenu host', () => {
+  const archive = writeGnrlArchive(path.join(gamePath, 'AutoCasualTeam.ba2'), [
+    {
+      path: 'interface/AutoCasualTeam.swf',
+      data: makeSwf({
+        classNames: ['AutoCasualTeam', 'Shared.AS3.Data.BSUIDataManager'],
+        stringLiterals: ['requires-HUDMenu-host!'],
+      }),
+    },
+  ]);
+
+  assert.deepEqual(hud.widgetNamesFromArchive(archive), ['AutoCasualTeam']);
 });
 
 // ---------------------------------------------------------------------------
@@ -444,9 +472,10 @@ function installState() {
 test('an install records the HUD widgets its archives provide', async () => {
   const extractPath = path.join(gamePath, 'extract');
   writeGnrlArchive(path.join(extractPath, 'HUDCondition.ba2'), [
-    { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
+    { path: 'interface/HUDCondition.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
     { path: 'interface/hudmenu.swf', data: Buffer.from('swf') },
     { path: 'interface/mapmenu.swf', data: Buffer.from('swf') },
+    { path: 'interface/GameInterface.swf', data: makeSwf({ classNames: PREREQUISITE_CLASSES }) },
     { path: 'meshes/hud.nif', data: Buffer.from('nif') },
   ]);
   const api = makeApi(installState());
@@ -464,15 +493,20 @@ test('an install records the HUD widgets its archives provide', async () => {
 test('an install records HUD widgets shipped as loose files in the mod archive', async () => {
   const extractPath = path.join(gamePath, 'extract');
   nodeFs.mkdirSync(path.join(extractPath, 'interface'), { recursive: true });
-  nodeFs.writeFileSync(path.join(extractPath, 'interface', '76RadioHud.swf'), 'swf');
+  nodeFs.writeFileSync(path.join(extractPath, 'interface', '76RadioHud.swf'),
+    makeSwf({ classNames: HUDTOOLS_CLASSES }));
   nodeFs.writeFileSync(path.join(extractPath, 'interface', 'hudmenu.swf'), 'swf');
+  nodeFs.writeFileSync(path.join(extractPath, 'interface', 'GameInterface.swf'),
+    makeSwf({ classNames: PREREQUISITE_CLASSES }));
   const api = makeApi(installState());
 
   const result = await installAndRegisterArchives(
-    ['interface/76RadioHud.swf', 'interface/hudmenu.swf'], extractPath,
+    ['interface/76RadioHud.swf', 'interface/hudmenu.swf', 'interface/GameInterface.swf'],
+    extractPath,
     GAME_ID, undefined, undefined, false, 'C:/downloads/76RadioHud.zip', undefined, api);
 
-  // The widget is loose in the .zip, and the loader's own HUDMenu is not a widget.
+  // The widget is loose in the .zip, the loader's own HUDMenu is not a widget, and a
+  // game interface SWF with only the shared prerequisites is not one either.
   const attributes = result.instructions.filter((i) => i.type === 'attribute');
   assert.deepEqual(attributes, [
     { type: 'attribute', key: 'hudwidgets', value: ['76RadioHud'] },

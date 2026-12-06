@@ -18,6 +18,15 @@ dump of commit subjects.
   without case, so a duplicate is kept once.
 - UniMap's `mapmenu.swf` is no longer treated as a HUDModLoader widget; stale
   `mapmenu` lines left by an earlier scan are removed from `hudmodloader.ini`.
+- HUDModLoader widgets are now recognized by the HUDTools classes inside their
+  `.swf` (loose or inside a `.ba2`), so the game's own interface SWFs, which share
+  the prerequisite classes, are no longer mistaken for widgets.
+- HUDModLoader builds that only need the loader's HUDMenu host, such as Auto
+  Casual Team's HUDModLoader download, are recognized by their
+  `requires-HUDMenu-host!` assertion and added to `hudmodloader.ini` even though
+  they do not embed the HUDTools classes.
+- SWFs compressed with LZMA (`ZWS`) are read as well as zlib (`CWS`) and
+  uncompressed (`FWS`) files, so a ZWS HUD widget is still recognized.
 
 ### Added
 
