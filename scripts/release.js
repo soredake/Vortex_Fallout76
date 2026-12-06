@@ -135,6 +135,36 @@ async function waitForRun(sha) {
   return undefined;
 }
 
+/**
+ * Pushes the release commit and its tag, then waits for the workflow.
+ *
+ * A failed tag push no longer strands the tag locally: the next run finds the commit
+ * and tag at HEAD, takes the same path, and pushes them.
+ */
+async function publish(version, branch) {
+  git(['push', 'origin', branch]);
+  try {
+    git(['push', 'origin', `v${version}`]);
+  } catch (err) {
+    console.log(`\nrelease: the branch is pushed, the tag is not: ${err.message}`);
+    console.log(`Fix the problem and push the tag with \`git push origin v${version}\`, `
+      + 'or rerun `npm run release` to finish the same release.');
+    process.exit(1);
+  }
+
+  const sha = git(['rev-parse', 'HEAD'], { capture: true });
+  const runId = await waitForRun(sha);
+  if (runId === undefined) {
+    console.log(`\nrelease: pushed v${version}. The release workflow has not shown up yet;`
+      + ' follow it with `gh run list --workflow release.yml`');
+    return;
+  }
+
+  gh(['run', 'watch', String(runId), '--exit-status']);
+  const url = gh(['release', 'view', `v${version}`, '--json', 'url', '-q', '.url'], { capture: true });
+  console.log(`\nrelease: published ${url}`);
+}
+
 async function main() {
   if (args.includes('--help') || args.includes('-h')) {
     console.log('npm run release [-- --dry-run] [-- --yes] [-- --check]');
@@ -155,6 +185,22 @@ async function main() {
   // Tags are what "released" means here, so decide against the remote's tags, not a stale
   // local view.
   git(['fetch', '--quiet', '--tags', 'origin']);
+
+  // A previous run may have committed and tagged but failed to push (a rejected tag
+  // push, a dropped connection). That state is the release already, not work in the
+  // tree, so finish it instead of refusing the rerun.
+  const headSubject = git(['log', '-1', '--pretty=%s'], { capture: true });
+  const localTag = git(['tag', '--list', `v${version}`], { capture: true });
+  if (localTag !== '' && headSubject === `release: ${version}`) {
+    console.log(`\nrelease: ${version} is already committed and tagged at HEAD; finishing the push.`);
+    if (dryRun) {
+      console.log('\nrelease: --dry-run, nothing was changed');
+      return;
+    }
+    await confirm(`Push the existing release commit and tag v${version}?`);
+    await publish(version, branch);
+    return;
+  }
   const newestTag = git(['tag', '--list', 'v*', '--sort=-v:refname'], { capture: true }).split('\n')[0];
   if (newestTag !== '' && !isNewer(version, newestTag.slice(1))) {
     fail(`info.json says ${version} but the newest tag is ${newestTag}; bump info.json first`);
@@ -197,20 +243,7 @@ async function main() {
   git(['commit', '-m', `release: ${version}`]);
   git(['tag', `v${version}`]);
 
-  git(['push', 'origin', branch]);
-  git(['push', 'origin', `v${version}`]);
-
-  const sha = git(['rev-parse', 'HEAD'], { capture: true });
-  const runId = await waitForRun(sha);
-  if (runId === undefined) {
-    console.log(`\nrelease: pushed v${version}. The release workflow has not shown up yet;`
-      + ' follow it with `gh run list --workflow release.yml`');
-    return;
-  }
-
-  gh(['run', 'watch', String(runId), '--exit-status']);
-  const url = gh(['release', 'view', `v${version}`, '--json', 'url', '-q', '.url'], { capture: true });
-  console.log(`\nrelease: published ${url}`);
+  await publish(version, branch);
 }
 
 module.exports = { changelogWithRelease, isNewer };

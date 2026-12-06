@@ -23,7 +23,30 @@ const { Settings, settingsReducer } = require('./lib/settings');
 const PROFILE_CHANGE_DEBOUNCE_MS = 500;
 
 // Module scope: only one profile is active, so a single pending timer is enough.
-let debounceTimer = setTimeout(() => {}, 0);
+let debounceTimer;
+// A burst can arrive while an earlier change is still waiting. Keeping the earliest
+// `previous` and the latest `current` gives the refresh the state from before the
+// burst, so a change followed by a revert is seen as no change at all.
+let pendingProfileChange;
+
+/**
+ * Schedules one refresh for a burst of profile changes.
+ *
+ * The profiles slice changes for every game, so a value is queued without looking at
+ * it; `debouncedIniUpdate` filters it out when it belongs to another game.
+ */
+function queueProfileRefresh(api, previous, current) {
+  pendingProfileChange = pendingProfileChange === undefined
+    ? { previous, current }
+    : { previous: pendingProfileChange.previous, current };
+
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    const pending = pendingProfileChange;
+    pendingProfileChange = undefined;
+    if (pending) debouncedIniUpdate(pending.previous, pending.current, api);
+  }, PROFILE_CHANGE_DEBOUNCE_MS);
+}
 
 function profileById(api, profileId) {
   const profile = util.getSafe(api.store.getState(),
@@ -65,9 +88,22 @@ async function onGameModeActivated(gameId, api) {
   if (profile) await refreshManagedIniFiles(profile, api, { archiveList: iniReady });
 }
 
+/**
+ * Runs `onGameModeActivated` for a Vortex callback that ignores the returned promise.
+ *
+ * Vortex's sync event and setup callbacks drop the promise, so an unexpected failure
+ * would surface only as an unhandled rejection far from its cause. The refresh itself
+ * reports the errors the user can act on; this is the backstop.
+ */
+function activateGameMode(gameId, api) {
+  return onGameModeActivated(gameId, api).catch((err) => {
+    log('warn', 'Could not prepare the Fallout 76 config files on game activation', err);
+  });
+}
+
 function debouncedIniUpdate(previous, current, api) {
-  const changedProfile = getChangedProfile(previous, current);
-  if (!changedProfile || !changedProfile.modState || changedProfile.gameId !== GAME_ID) {
+  const changedProfile = getChangedProfile(previous, current, GAME_ID);
+  if (!changedProfile || !changedProfile.modState) {
     return;
   }
   refreshManagedIniFiles(changedProfile, api)
@@ -87,7 +123,7 @@ function main(context) {
     queryPath: findGame,
     supportedTools: TOOLS,
     queryModPath: () => 'data',
-    setup: () => onGameModeActivated(GAME_ID, context.api),
+    setup: () => activateGameMode(GAME_ID, context.api),
     logo: path.join('assets', 'gameart.jpg'),
     executable: findExecutable,
     requiredFiles: ['Data'],
@@ -137,17 +173,14 @@ function main(context) {
   context.once(() => {
     const activeGameId = selectors.activeGameId(context.api.store.getState());
     if (activeGameId === GAME_ID) {
-      onGameModeActivated(activeGameId, context.api);
+      activateGameMode(activeGameId, context.api);
     }
 
     context.api.events.on('gamemode-activated',
-      (gameId) => onGameModeActivated(gameId, context.api));
+      (gameId) => activateGameMode(gameId, context.api));
 
     context.api.onStateChange(['persistent', 'profiles'], (previous, current) => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(
-        () =>           debouncedIniUpdate(previous, current, context.api),
-        PROFILE_CHANGE_DEBOUNCE_MS);
+      queueProfileRefresh(context.api, previous, current);
     });
 
     // Switching to a profile that is already deployed changes neither the profile
@@ -164,7 +197,10 @@ function main(context) {
       if (!profileId) return undefined;
 
       const profile = profileById(context.api, profileId);
-      return profile ? refreshManagedIniFiles(profile, context.api) : undefined;
+      if (!profile) return undefined;
+      return refreshManagedIniFiles(profile, context.api).catch((err) => {
+        log('warn', 'Could not refresh the Fallout 76 INI files after a profile switch', err);
+      });
     });
 
     // Deployments ("Apply" or automatic) don't change the profile, so the

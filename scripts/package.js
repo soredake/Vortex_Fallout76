@@ -4,9 +4,10 @@
 // tab or %appdata%\Vortex\plugins) before a tag exists.
 //
 // Run with `npm run package`. The release workflow runs the same script and uploads
-// its output, so FILES below is the only list of what ships: anything the extension
-// loads at runtime must be listed here, or the packaged build breaks where the
-// repository does not.
+// its output, so FILES and SKIP below are the only list of what ships: anything the
+// extension loads at runtime must be listed here, or the packaged build breaks where
+// the repository does not. `npm run package -- --list` prints the file names instead,
+// which the CI package check compares against the built archive.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,19 +16,12 @@ const { createZip } = require('./zip');
 
 const FILES = ['index.js', 'info.json', 'assets', 'LICENSE', 'README.md', 'lib'];
 
+// Development-only files inside a shipped folder: the vendored input list is read by
+// `npm run build:vendor` and the staleness test, and nothing the extension loads at
+// runtime reads it.
+const SKIP = new Set(['lib/vendor/ba2-toolkit.inputs.json']);
+
 const repoRoot = path.join(__dirname, '..');
-const { version } = require(path.join(repoRoot, 'info.json'));
-
-if (!version) {
-  console.error('info.json has no version; refusing to build a package without one.');
-  process.exit(1);
-}
-
-const missing = FILES.filter((file) => !fs.existsSync(path.join(repoRoot, file)));
-if (missing.length) {
-  console.error(`Missing files that must ship: ${missing.join(', ')}`);
-  process.exit(1);
-}
 
 /**
  * Expands one FILES entry into `{ name, data }` records.
@@ -46,14 +40,46 @@ function collect(relative) {
     .flatMap((child) => collect(`${relative}/${child}`));
 }
 
-const distDir = path.join(repoRoot, 'dist');
-const archivePath = path.join(distDir, `Vortex_Fallout76-${version}.zip`);
-fs.mkdirSync(distDir, { recursive: true });
+/** The files the archive ships, sorted by name. */
+function collectShippedFiles() {
+  return FILES
+    .flatMap((file) => collect(file))
+    .filter((entry) => !SKIP.has(entry.name))
+    .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+}
 
-const entries = FILES.flatMap((file) => collect(file));
-const archive = createZip(entries);
-fs.writeFileSync(archivePath, archive);
+function build() {
+  const { version } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'info.json'), 'utf8'));
+  if (!version) {
+    console.error('info.json has no version; refusing to build a package without one.');
+    process.exit(1);
+  }
 
-console.log(`Built ${path.relative(repoRoot, archivePath)}: ${entries.length} files, `
-  + `${(archive.length / 1024).toFixed(1)} KiB`);
-console.log('Install it in Vortex: Extensions tab, drop zone, then restart Vortex.');
+  const missing = FILES.filter((file) => !fs.existsSync(path.join(repoRoot, file)));
+  if (missing.length) {
+    console.error(`Missing files that must ship: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+
+  const distDir = path.join(repoRoot, 'dist');
+  const archivePath = path.join(distDir, `Vortex_Fallout76-${version}.zip`);
+  fs.mkdirSync(distDir, { recursive: true });
+
+  const entries = collectShippedFiles();
+  const archive = createZip(entries);
+  fs.writeFileSync(archivePath, archive);
+
+  console.log(`Built ${path.relative(repoRoot, archivePath)}: ${entries.length} files, `
+    + `${(archive.length / 1024).toFixed(1)} KiB`);
+  console.log('Install it in Vortex: Extensions tab, drop zone, then restart Vortex.');
+}
+
+if (require.main === module) {
+  if (process.argv.includes('--list')) {
+    for (const entry of collectShippedFiles()) console.log(entry.name);
+  } else {
+    build();
+  }
+}
+
+module.exports = { FILES, SKIP, collectShippedFiles, build };

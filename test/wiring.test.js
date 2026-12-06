@@ -91,3 +91,15 @@ test('the registered installer runs with the extension API attached', async () =
     [{ type: 'attribute', key: 'ba2archives', value: ['Mod.ba2'] },
       { type: 'copy', source: 'Mod.ba2', destination: 'Mod.ba2' }]);
 });
+
+test('game activation failures do not surface as unhandled rejections', async () => {
+  const { context, calls } = makeContext();
+  main(context);
+  calls.once();
+
+  // The startup activation and the `gamemode-activated` listener both run through
+  // the same guarded path now, so a failure inside activation is logged and the
+  // promise resolves instead of being dropped by the sync event wrapper.
+  const result = await calls.events['gamemode-activated']('fallout76');
+  assert.equal(await result, undefined);
+});

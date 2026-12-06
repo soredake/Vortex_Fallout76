@@ -140,3 +140,10 @@ test('sanitizeDestination: leading slashes normalized, lone Data removed by the 
   assert.equal(sanitizeDestination('/leading/file.txt'), 'leading/file.txt');
   assert.equal(sanitizeDestination('\\leading\\file.txt'), 'leading\\file.txt');
 });
+
+test('sanitizeDestination: paths that escape the game folder are dropped', () => {
+  // Destinations come from the archive, so a `..` segment has to be dropped rather
+  // than resolved into the game folder or above it.
+  assert.equal(sanitizeDestination('../../../../etc/hosts'), '');
+  assert.equal(sanitizeDestination('MyMod/../../evil.txt'), '');
+});

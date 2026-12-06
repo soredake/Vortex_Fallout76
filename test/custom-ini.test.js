@@ -330,6 +330,20 @@ test('permissive mode still removes archives contributed by disabled mods', () =
     ['A.ba2', 'Manual.ba2']);
 });
 
+test('archive names are compared without case, so a duplicate is kept once', () => {
+  // The enabled archive and a preserved manual entry spelling the same file differ
+  // only in case: one of them has to go.
+  assert.deepEqual(
+    computeArchiveList({ existing: 'ChatMod.ba2,Manual.ba2', enabled: ['chatmod.ba2'], disabled: [], removeDisabled: false }),
+    ['chatmod.ba2', 'Manual.ba2']);
+});
+
+test('strict mode drops a manual entry the enabled mods already list', () => {
+  assert.deepEqual(
+    computeArchiveList({ existing: 'ChatMod.ba2,Manual.ba2', enabled: ['ChatMod.ba2'], disabled: [], removeDisabled: true }),
+    ['ChatMod.ba2']);
+});
+
 test('mod-order.txt puts HUDModLoader before ChatMod at the end of the list', async () => {
   seedDefaultIni();
   await updateArchiveList(hudProfile, makeApi().api);
@@ -553,7 +567,7 @@ test('overlapping updates are serialized, and each reads the previous write', as
   ]);
 
   assert.equal(maxInFlight, 1, 'one rewrite must not overlap another read or write');
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 1, 'both rewrites compute the same list, so only one writes');
   assert.deepEqual(reads[1], writes[0], 'the second rewrite must read the first rewrite\'s output');
   assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
 });
@@ -583,4 +597,17 @@ test('getChangedProfile returns the profile that changed and nothing when nothin
   assert.equal(getChangedProfile({ p1: before }, { p1: before }), undefined);
   assert.equal(getChangedProfile(undefined, { p1: after }), undefined);
   assert.equal(getChangedProfile({ p1: before }, { p1: undefined }), undefined);
+});
+
+test('getChangedProfile sees a profile that only exists in the new snapshot', () => {
+  // A profile that was just created or switched to has no earlier snapshot.
+  const current = { fo76: { id: 'p2', gameId: 'fallout76', modState: {} } };
+
+  assert.deepEqual(getChangedProfile({}, current, 'fallout76'), current.fo76);
+});
+
+test('getChangedProfile ignores profiles of other games', () => {
+  const current = { skyr: { id: 'skyr', gameId: 'skyrim', modState: {} } };
+
+  assert.equal(getChangedProfile({}, current, 'fallout76'), undefined);
 });

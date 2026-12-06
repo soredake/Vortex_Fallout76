@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   # A release is the artifact users install, so a red suite, a syntax error or a
@@ -36,6 +32,8 @@ jobs:
   release:
     needs: [test, vendor]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,23 +56,12 @@ jobs:
       - name: Resolve release tag
         id: tags
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            release_tag="${GITHUB_REF_NAME}"
-          else
-            release_tag="v${version}"
-            if ! git rev-parse -q --verify "refs/tags/$release_tag" >/dev/null; then
-              git tag "$release_tag"
-              git push origin "$release_tag"
-            fi
-          fi
+          release_tag="${GITHUB_REF_NAME}"
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
 
       # scripts/package.js is the single source of truth for what ships: the
       # release runs it rather than keeping a second copy of the file list that
-      # can drift. It prefers `zip`, so make sure the runner has one.
-      - name: Ensure zip is available
-        run: command -v zip >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y zip)
-
+      # can drift.
       - name: Package extension zip
         run: |
           npm run package
@@ -102,7 +89,9 @@ jobs:
           fi
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        # Pinned by commit, not by tag: a moving tag ref would change the published
+        # workflow without a reviewable change to the release itself.
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
         with:
           tag_name: ${{ steps.tags.outputs.release_tag }}
           name: ${{ steps.tags.outputs.release_tag }}

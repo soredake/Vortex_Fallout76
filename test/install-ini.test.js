@@ -11,7 +11,8 @@ const { install } = require('./helpers/vortex-stub');
 const stub = install();
 const { classifyInstall, installAndRegisterArchives } =
   require(path.join(__dirname, '..', 'lib', 'installer.js'));
-const { keepIniFilesBeforeRemoval, forgetUsedIniFiles, rescuePath, isKeptFile } =
+const { keepIniFilesBeforeRemoval, forgetUsedIniFiles, rescuePath, readIniToKeep,
+  rememberUsedIniFiles, isKeptFile } =
   require(path.join(__dirname, '..', 'lib', 'ini-rescue.js'));
 test.after(() => stub.restore());
 
@@ -194,6 +195,15 @@ test('classifyInstall: the same archive file name means a reinstall', () => {
     { kind: 'reinstall', rule: 'sameArchiveName' });
 });
 
+test('classifyInstall: a reinstall matches on the file name, not on the download path', () => {
+  // The attributes keep the full download path, and the path the user took may have
+  // landed somewhere else entirely: only the file name identifies a reinstall.
+  assert.deepEqual(classifyInstall(
+    { fileId: 10, fileMD5: 'md5-old', fileName: 'C:\\Users\\user\\Downloads\\Mod-1-11-1700000000.7z' },
+    { fileId: 11, fileMD5: 'md5-new', fileName: 'C:\\Downloads\\Mod-1-11-1700000000.7z' }),
+    { kind: 'reinstall', rule: 'sameArchiveName' });
+});
+
 test('classifyInstall: a different archive is an update, and says why', () => {
   assert.deepEqual(
     classifyInstall({ fileId: 1, fileMD5: 'a', fileName: 'x.7z' },
@@ -219,6 +229,13 @@ test('isKeptFile covers .ini files and only UniMapConfig.xml', () => {
   assert.equal(isKeptFile('sub/UNIMAPCONFIG.XML'), true);
   assert.equal(isKeptFile('UniMapSettings.xml'), false);
   assert.equal(isKeptFile('UniMapConfig.xml.bak'), false);
+});
+
+test('kept-file paths that escape the game folder are refused', async () => {
+  // Destinations come from the mod archive, so `..` is a real possibility; it must
+  // never make the kept copy land outside the folder it is read from.
+  assert.equal(await readIniToKeep('../../../../evil.ini', gamePath, false), undefined);
+  assert.equal(rescuePath('../../../../evil.ini'), undefined);
 });
 
 test('updating a mod keeps UniMapConfig.xml', async () => {
@@ -712,6 +729,24 @@ test('finishing an install only drops the copies that install used', async () =>
 
   assert.equal(nodeFs.existsSync(rescuePath('config.ini')), false);
   assert.equal(nodeFs.existsSync(rescuePath('other.ini')), true);
+});
+
+test('installing two mods remembers each install apart, so an uninstall cannot drop the other', async () => {
+  // Two installs can overlap (an install of one archive while another runs): each
+  // one has to be forgettable on its own, and a forget must not take the other
+  // install's copies.
+  rememberUsedIniFiles('archive-2', ['a.ini']);
+  rememberUsedIniFiles('archive-3', ['b.ini']);
+  nodeFs.mkdirSync(path.dirname(rescuePath('a.ini')), { recursive: true });
+  nodeFs.mkdirSync(path.dirname(rescuePath('b.ini')), { recursive: true });
+  nodeFs.writeFileSync(rescuePath('a.ini'), 'edited-a=1\r\n');
+  nodeFs.writeFileSync(rescuePath('b.ini'), 'edited-b=2\r\n');
+
+  await forgetUsedIniFiles('archive-2');
+
+  assert.equal(nodeFs.existsSync(rescuePath('a.ini')), false);
+  assert.equal(nodeFs.existsSync(rescuePath('b.ini')), true,
+    'the second install keeps its copies until it finishes');
 });
 
 test('an uninstall keeps nothing', async () => {

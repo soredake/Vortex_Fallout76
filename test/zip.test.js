@@ -42,6 +42,8 @@ function readArchive(archive) {
     entries.push({
       name,
       localName: archive.toString('utf8', localOffset + 30, localOffset + 30 + localNameLength),
+      localFlags: archive.readUInt16LE(localOffset + 6),
+      centralFlags: archive.readUInt16LE(cursor + 8),
       data: zlib.inflateRawSync(archive.subarray(bodyStart, bodyStart + compressedSize)),
     });
 
@@ -82,4 +84,23 @@ test('createZip output is reproducible', () => {
   const entries = [{ name: 'a.js', data: 'a' }, { name: 'lib/b.js', data: 'b' }];
 
   assert.deepEqual(createZip(entries), createZip(entries));
+});
+
+test('createZip flags UTF-8 names when they are not plain ASCII', () => {
+  const [entry] = readArchive(createZip([{ name: 'lib/ünïcode.js', data: 'x' }]));
+
+  assert.equal(entry.localFlags, 0x800);
+  assert.equal(entry.centralFlags, 0x800);
+});
+
+test('createZip keeps the general-purpose flags clear for ASCII names', () => {
+  const [entry] = readArchive(createZip([{ name: 'lib/game.js', data: 'x' }]));
+
+  assert.equal(entry.localFlags, 0);
+  assert.equal(entry.centralFlags, 0);
+});
+
+test('createZip refuses an entry list with duplicate names', () => {
+  assert.throws(() => createZip([{ name: 'a.js', data: 'x' }, { name: 'a.js', data: 'y' }]),
+    /duplicate entry/);
 });

@@ -11,6 +11,7 @@ const {
   DEFAULT_MOD_ORDER,
   parseModOrder,
   applyArchiveOrder,
+  matchesArchiveName,
 } = require(path.join(__dirname, '..', 'lib', 'mod-order.js'));
 
 test.after(() => stub.restore());
@@ -31,6 +32,21 @@ test('parseModOrder keeps the order and ignores blanks and comments', () => {
 test('parseModOrder tolerates empty or missing content', () => {
   assert.deepEqual(parseModOrder(''), []);
   assert.deepEqual(parseModOrder(undefined), []);
+});
+
+test('parseModOrder tolerates any line ending, not only the ones a file editor writes', () => {
+  assert.deepEqual(parseModOrder('A\r\nB\rC\n'), ['A', 'B', 'C']);
+});
+
+test('mod-order names match case-insensitively, with or without separators', () => {
+  assert.equal(matchesArchiveName('chatmod.ba2', 'ChatMod'), true);
+  // A bare name matches the archive wherever its folder put it.
+  assert.equal(matchesArchiveName('TextChat/ChatMod.ba2', 'ChatMod'), true);
+  assert.equal(matchesArchiveName('mods/chatmod.BA2', 'CHATMOD'), true);
+  // A folder-qualified name is a full path, so the folders have to agree.
+  assert.equal(matchesArchiveName('One/Mod.ba2', 'Two/Mod.ba2'), false);
+  assert.equal(matchesArchiveName('TextChat/ChatMod.ba2', 'TextChat/ChatMods.ba2'), false,
+    'different names do not match');
 });
 
 test('the shipped order file ends with ChatMod after HUDModLoader', () => {

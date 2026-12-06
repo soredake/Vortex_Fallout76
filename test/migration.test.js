@@ -63,6 +63,7 @@ function makeApi({ discovered = true, mods = { m1: { id: 'm1', installationPath:
   return {
     getState: () => ({
       settings: {
+        mods: { installPath: { fallout76: staging } },
         gameMode: {
           discovered: discovered ? { fallout76: { path: 'C:/Games/Fallout76' } } : {},
         },

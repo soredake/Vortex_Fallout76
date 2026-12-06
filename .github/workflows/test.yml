@@ -62,12 +62,11 @@ jobs:
           # endings would break the exact matches below.
           entries=$(unzip -Z1 "$archive" | tr -d '\r' | tr '\\' '/')
 
-          # index.js shipping without the modules it requires is the release failure
-          # this catches; every lib module is listed so a new one cannot be forgotten.
-          missing=$(printf '%s\n' index.js info.json LICENSE README.md lib/*.js \
-            | while read -r file; do
-                echo "$entries" | grep -Fxq "$file" || echo "$file"
-              done)
+          # scripts/package.js is the single source of truth for what ships, so list
+          # what it would ship and compare against the archive. That covers the vendored
+          # bundle, which a hand-written "every lib/*.js" list would miss.
+          npm run package -- --list > package-files.txt
+          missing=$(comm -23 <(sort package-files.txt) <(printf '%s\n' "$entries" | sort))
           if [ -n "$missing" ]; then
             echo "::error::missing from $archive: $(echo $missing)"
             exit 1
@@ -80,5 +79,10 @@ jobs:
             echo "::error::$archive contains development files"
             exit 1
           fi
+
+          for required in index.js info.json LICENSE README.md; do
+            printf '%s\n' "$entries" | grep -Fxq "$required" \
+              || { echo "::error::required file $required missing from $archive"; exit 1; }
+          done
 
           echo "Packaged $archive with $(echo "$entries" | wc -l) entries"

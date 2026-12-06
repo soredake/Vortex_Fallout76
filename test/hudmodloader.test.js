@@ -188,6 +188,14 @@ test('addHudLines keeps LF files LF, a BOM, and lone names', () => {
   assert.equal(hud.addHudLines('', ['BuffsMeter']).content, 'BuffsMeter');
 });
 
+test('addHudLines keeps lone carriage returns as line endings', () => {
+  // Old-Mac-style files: every line ends with a bare CR, and it has to be kept.
+  const result = hud.addHudLines('BuffsMeter\rHUDCondition.swf\r', ['HUDEditor']);
+
+  assert.deepEqual(result.added, ['HUDEditor']);
+  assert.equal(result.content, 'BuffsMeter\rHUDCondition.swf\rHUDEditor\r');
+});
+
 test('removeHudLines removes only the named entry, extension or not', () => {
   const result = hud.removeHudLines(SHIPPED_INI, ['HUDCondition.swf']);
 

@@ -147,14 +147,27 @@ async function main() {
   const learned = await esbuild.build({ ...buildOptions(), metafile: true, write: false });
   const files = metafileInputs(learned.metafile);
 
+  // Nothing is written until the bundle exists: a failed build used to leave a new
+  // input list beside the previous bundle, so the recorded hash and the file list
+  // disagreed for a reason the staleness error could not explain.
+  const built = await esbuild.build({
+    ...buildOptions(),
+    banner: { js: banner(hashFiles(files)) },
+    write: false,
+  });
+  const bundle = built.outputFiles
+    .find((output) => output.path === path.join(repoRoot, OUTFILE));
+  if (bundle === undefined) {
+    throw new Error(`esbuild did not produce ${OUTFILE}`);
+  }
+
+  fs.writeFileSync(path.join(repoRoot, OUTFILE), bundle.contents);
   fs.writeFileSync(
     path.join(repoRoot, INPUT_LIST),
     `${JSON.stringify(files, null, 2)}\n`);
 
-  await esbuild.build({ ...buildOptions(), banner: { js: banner(hashFiles(files)) } });
-
-  const { size } = fs.statSync(path.join(repoRoot, OUTFILE));
-  console.log(`Built ${OUTFILE}: ${(size / 1024).toFixed(1)} KiB (${files.length} inputs)`);
+  console.log(`Built ${OUTFILE}: ${(bundle.contents.length / 1024).toFixed(1)} KiB `
+    + `(${files.length} inputs)`);
 }
 
 module.exports = { inputHash, hashInputs, ENTRY, OUTFILE, INPUT_LIST, UPSTREAM_COMMIT };

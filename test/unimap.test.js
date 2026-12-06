@@ -275,6 +275,30 @@ test('addUnimapEntries does nothing when the file has no MapBooks element', () =
   assert.equal(result.content, config);
 });
 
+test('addUnimapEntries escapes the XML text of a book name', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'A & B <Tag>.xml', pages: 2 }]);
+
+  assert.equal(result.addedBooks.length, 1);
+  assert.ok(result.content.includes('UniMap_MapBooks\\A &amp; B &lt;Tag&gt;.xml'),
+    'the book name is XML-escaped');
+});
+
+test('removeUnimapEntries drops page counts no remaining book claims', () => {
+  const config = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<UniMap>',
+    ' <MapBooks>',
+    '  <MapBook>UniMap_MapBooks\\Orphan.xml</MapBook><MapPages Book="1">3</MapPages>',
+    ' </MapBooks>',
+    '</UniMap>',
+  ].join('\r\n');
+  const result = unimap.removeUnimapEntries(config, [{ name: 'Orphan.xml' }]);
+
+  assert.equal(result.removedBooks.length, 1);
+  assert.equal(result.removedPages.length, 1);
+  assert.ok(!result.content.includes('MapPages'), 'the orphan page count goes with it');
+});
+
 test('removeUnimapEntries removes the book and its page count', () => {
   const result = unimap.removeUnimapEntries(SHIPPED_CONFIG, [{ name: 'MapBookSample.xml' }]);
 
