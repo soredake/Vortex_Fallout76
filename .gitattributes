@@ -10,6 +10,8 @@
 # with LF. Their content is untouched.
 .githooks/* text eol=lf
 
-# The vendored bundle is generated: keep its bytes identical on every platform so
-# the CI rebuild (`git diff --exit-code lib/vendor`) compares like with like.
+# The vendored bundle and its input list are generated: keep their bytes identical on
+# every platform so the CI rebuild (`git diff --exit-code lib/vendor`) compares like
+# with like. The build writes LF, so a CRLF checkout would dirty the tree on each run.
 lib/vendor/ba2-toolkit.cjs text eol=lf
+lib/vendor/ba2-toolkit.inputs.json text eol=lf
