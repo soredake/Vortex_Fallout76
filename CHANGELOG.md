@@ -17,6 +17,12 @@ dump of commit subjects.
   of silently overwriting one of them, and archive list entries are compared
   without case, so a duplicate is kept once.
 
+### Added
+
+- Xbox/Game Pass installs use `Project76Custom.ini`, selected from the discovered
+  `Project76_GamePass.exe`; Steam and Bethesda.net installs continue to use
+  `Fallout76Custom.ini`.
+
 ## [2.6.0] - 2026-12-05
 
 ### Added

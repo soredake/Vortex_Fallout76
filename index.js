@@ -61,11 +61,11 @@ function getActiveProfile(api) {
 
 /**
  * Refreshes everything this extension maintains for the game: the archive list in
- * Fallout76Custom.ini, the HUDModLoader widget list in Data/hudmodloader.ini,
+ * the platform's custom INI, the HUDModLoader widget list in Data/hudmodloader.ini,
  * and the UniMap map book list in Data/UniMapConfig.xml.
  *
- * The three files are independent: a missing or unreadable Fallout76Custom.ini does
- * not stop the other lists from being maintained.
+ * The three files are independent: a missing or unreadable custom INI does not stop
+ * the other lists from being maintained.
  */
 function refreshManagedIniFiles(profile, api, { archiveList = true } = {}) {
   return Promise.all([
@@ -76,9 +76,9 @@ function refreshManagedIniFiles(profile, api, { archiveList = true } = {}) {
 }
 
 /**
- * Runs when Fallout 76 becomes the managed game: makes sure
- * Fallout76Custom.ini exists, then brings sResourceArchive2List and
- * Data/hudmodloader.ini in line with the installed mods.
+ * Runs when Fallout 76 becomes the managed game: makes sure the platform's custom
+ * INI exists, then brings sResourceArchive2List and Data/hudmodloader.ini in line
+ * with the installed mods.
  */
 async function onGameModeActivated(gameId, api) {
   if (gameId !== GAME_ID) return;

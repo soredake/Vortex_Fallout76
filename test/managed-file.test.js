@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const nodeFs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
@@ -10,10 +11,14 @@ const { install } = require('./helpers/vortex-stub');
 const stub = install();
 const { withFileQueue, writeTextAtomically, TEMP_SUFFIX } =
   require(path.join(__dirname, '..', 'lib', 'managed-file.js'));
-test.after(() => stub.restore());
+const tempRoot = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-managed-file-'));
+test.after(() => {
+  stub.restore();
+  nodeFs.rmSync(tempRoot, { recursive: true, force: true });
+});
 
-const FILE = path.join('managed-file-test', 'config.ini');
-const FAILED_WRITE_FILE = path.join('managed-file-test2', 'config.ini');
+const FILE = path.join(tempRoot, 'config.ini');
+const FAILED_WRITE_FILE = path.join(tempRoot, 'failed', 'config.ini');
 
 test('writeTextAtomically writes through a temp file and renames it into place', async () => {
   nodeFs.mkdirSync(path.dirname(FILE), { recursive: true });

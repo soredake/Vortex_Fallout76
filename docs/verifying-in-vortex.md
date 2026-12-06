@@ -7,7 +7,9 @@ what you did not check.
 
 | Scenario | Expected |
 | --- | --- |
-| No `Fallout76Custom.ini` | Created with `[Archive]`, an empty `sResourceArchive2List`, and `bInvalidateOlderFiles=1` |
+| No custom INI (Steam/Bethesda.net) | `Fallout76Custom.ini` is created with `[Archive]`, an empty `sResourceArchive2List`, and `bInvalidateOlderFiles=1` |
+| No custom INI (Xbox/Game Pass) | `Project76Custom.ini` is created with `[Archive]`, an empty `sResourceArchive2List`, and `bInvalidateOlderFiles=1` |
+| Game Pass archive refresh | Enabling a `.ba2` mod updates `Project76Custom.ini`, not `Fallout76Custom.ini` |
 | Enable a `.ba2` mod | Its archives appear in `sResourceArchive2List` |
 | Disable it, toggle on | Its archives are removed |
 | Disable it, toggle off | Its archives are removed, every other entry survives |
@@ -31,7 +33,7 @@ what you did not check.
 | `mod-order.txt` names only HUDModLoader | `HUDModLoader.ba2` is the last entry |
 | Deploy without a profile change | List still matches the enabled mods |
 | Switch to another profile without deploying | List matches the newly active profile |
-| First rewrite after install | `Fallout76Custom.ini.bak` exists and holds the pre-extension file |
+| First rewrite after install | The selected custom INI's `.bak` exists and holds the pre-extension file |
 | Uninstall the mod | Its archives are removed |
 | Reinstall and re-enable it | Archives come back, with no duplicates |
 | Update a mod that ships an `.ini` you edited, setting on | The edited `.ini` is still deployed with your content; the rest of the update deploys |

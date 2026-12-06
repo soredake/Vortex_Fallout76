@@ -129,6 +129,10 @@ function iniPath() {
   return path.join(tempRoot, 'My Games', 'Fallout 76', 'Fallout76Custom.ini');
 }
 
+function gamePassIniPath() {
+  return path.join(tempRoot, 'My Games', 'Fallout 76', 'Project76Custom.ini');
+}
+
 function orderPath() {
   return path.join(tempRoot, 'My Games', 'Fallout 76', 'mod-order.txt');
 }
@@ -291,6 +295,22 @@ test('ensureCustomINI creates the INI with the archive defaults', async () => {
   assert.equal(nodeFs.readFileSync(iniPath(), 'utf8'), DEFAULT_CUSTOM_INI);
   // ASCII only: identical bytes whether the game reads ANSI or UTF-8.
   assert.match(DEFAULT_CUSTOM_INI, /^[\x00-\x7F]*$/);
+});
+
+test('ensureCustomINI uses Project76Custom.ini for a Game Pass executable', async () => {
+  const gamePath = path.join(tempRoot, 'GamePass');
+  nodeFs.mkdirSync(gamePath, { recursive: true });
+  nodeFs.writeFileSync(path.join(gamePath, 'Project76_GamePass.exe'), '');
+
+  const api = makeApi({ gamePath }).api;
+  assert.equal(await ensureCustomINI(api), true);
+  assert.equal(nodeFs.readFileSync(gamePassIniPath(), 'utf8'), DEFAULT_CUSTOM_INI);
+  assert.equal(nodeFs.existsSync(iniPath()), false);
+
+  await updateArchiveList(profile, api);
+  assert.equal(parseIni(nodeFs.readFileSync(gamePassIniPath(), 'utf8'))
+    .data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+  assert.equal(nodeFs.existsSync(`${gamePassIniPath()}.bak`), true);
 });
 
 test('ensureCustomINI leaves an existing INI untouched', async () => {

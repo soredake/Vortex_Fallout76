@@ -1,8 +1,8 @@
 # Vortex Fallout 76
 
 An extension for [Vortex](https://www.nexusmods.com/about/vortex/) that registers
-Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
-`Fallout76Custom.ini` in sync with whatever is currently deployed.
+Fallout 76 as a manageable game, installs its mods into `Data`, and keeps the
+platform's custom INI in sync with whatever is currently deployed.
 
 ## What it does
 
@@ -40,9 +40,11 @@ Fallout 76 as a manageable game, installs its mods into `Data`, and keeps
   hand-written entry. Disabling or uninstalling a mod removes its map books, and
   they stay removed after a deployment restores UniMap's copy of the file. Entries
   that belong to no installed mod are left untouched.
-- **INI maintenance** — creates `Fallout76Custom.ini` when missing (including the
-  `bInvalidateOlderFiles=1` line mods need) and rewrites `sResourceArchive2List`
-  after every profile change and every deployment.
+- **INI maintenance** — creates the right custom INI when missing (including the
+  `bInvalidateOlderFiles=1` line mods need): Steam and Bethesda.net installs use
+  `Fallout76Custom.ini`; Xbox/Game Pass uses `Project76Custom.ini`. The choice follows
+  the executable in the discovered game folder. `sResourceArchive2List` is kept in sync
+  after every profile change and deployment.
 - **Your config files survive mod updates** — when a mod that ships `.ini` files or
   `UniMapConfig.xml` is updated, the copies already in the game folder are kept, so
   the edits you made are not replaced by the update. No other XML file is kept.
@@ -136,11 +138,12 @@ ChatMod.ba2
 
 ## Troubleshooting
 
-- **Mods are installed but nothing loads.** Open
-  `%USERPROFILE%\Documents\My Games\Fallout 76\Fallout76Custom.ini` and check that
-  the `[Archive]` section contains `bInvalidateOlderFiles=1` and that
-  `sResourceArchive2List` lists your `.ba2` files. If the extension cannot read or
-  write that file, Vortex shows an error notification.
+- **Mods are installed but nothing loads.** Open the custom INI under
+  `%USERPROFILE%\Documents\My Games\Fallout 76`: `Fallout76Custom.ini` for Steam or
+  Bethesda.net, `Project76Custom.ini` for Xbox/Game Pass. Check that `[Archive]`
+  contains `bInvalidateOlderFiles=1` and that `sResourceArchive2List` lists your
+  `.ba2` files. If the extension cannot read or write that file, Vortex shows an error
+  notification.
 - **A mod's files end up in the wrong folder.** The installer strips one wrapper
   folder and any leading `Data/`. An archive with two top-level content folders is
   left untouched on purpose rather than guessed at.

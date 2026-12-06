@@ -9,7 +9,11 @@ const path = require('node:path');
 const { install } = require('./helpers/vortex-stub');
 
 const stub = install();
-const { findGame, findExecutable } = require(path.join(__dirname, '..', 'lib', 'discovery.js'));
+const {
+  findGame,
+  findExecutable,
+  customIniFilename,
+} = require(path.join(__dirname, '..', 'lib', 'discovery.js'));
 
 const tempDirs = [];
 
@@ -52,6 +56,12 @@ test('findExecutable prefers Steam when both exist', () => {
 test('findExecutable falls back to the Steam name for a broken install', () => {
   assert.equal(findExecutable(makeGameDir([])), 'Fallout76.exe');
   assert.equal(findExecutable(undefined), 'Fallout76.exe');
+});
+
+test('customIniFilename follows the detected game executable', () => {
+  assert.equal(customIniFilename(makeGameDir(['Fallout76.exe'])), 'Fallout76Custom.ini');
+  assert.equal(customIniFilename(makeGameDir(['Project76_GamePass.exe'])), 'Project76Custom.ini');
+  assert.equal(customIniFilename(undefined), 'Fallout76Custom.ini');
 });
 
 test('findGame returns the store path when that folder holds Data', async () => {

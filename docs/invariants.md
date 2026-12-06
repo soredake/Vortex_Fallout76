@@ -74,10 +74,13 @@ The reinstall question is a second dialog because Vortex's replace/variant dialo
 core UI with no extension hook. Unattended installs (a collection, a queued install)
 take the default — overwrite — and never open it.
 
-## Fallout76Custom.ini
+## Platform custom INI
 
-One module owns the file because both the game and the extension write it; splitting
-"create" from "rewrite" put two writers on one file and duplicated the error reporting.
+Steam and Bethesda.net installs use `Fallout76Custom.ini`; Xbox/Game Pass installs use
+`Project76Custom.ini`. `lib/discovery.js` selects the name from the executable in the
+resolved game folder, and `lib/custom-ini.js` owns the resulting file because both the
+game and the extension write it. Splitting "create" from "rewrite" put two writers on
+one file and duplicated the error reporting.
 
 Vortex's Windows INI format applies only the changed keys through
 `WritePrivateProfileString`, which edits the file at the path it is given. Handing it a

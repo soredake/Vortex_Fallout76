@@ -2,14 +2,21 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const nodeFs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
 const { makeContext } = require('./helpers/context');
 
 const stub = install();
+const tempRoot = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-wiring-'));
+stub.modules['vortex-api'].util.getVortexPath = () => tempRoot;
 const { default: main } = require(path.join(__dirname, '..', 'index.js'));
-test.after(() => stub.restore());
+test.after(() => {
+  stub.restore();
+  nodeFs.rmSync(tempRoot, { recursive: true, force: true });
+});
 
 test('main registers the game, installer, migration, settings and reducer', async () => {
   const { context, calls } = makeContext();

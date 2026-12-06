@@ -56,8 +56,9 @@ than inventing a signature (upstream links: [docs/links.md](docs/links.md)).
   and drops the entries of disabled ones.
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`
   before Vortex undeploys it.
-- `lib/custom-ini.js`: owns `Fallout76Custom.ini` (creation, `sResourceArchive2List`,
-  serialized writes, one-time `.bak`).
+- `lib/custom-ini.js`: owns the platform's custom INI (Steam/Bethesda.net:
+  `Fallout76Custom.ini`; Xbox/Game Pass: `Project76Custom.ini`), including creation,
+  `sResourceArchive2List`, serialized writes and one-time `.bak`.
 - `lib/mod-order.js`: reads `mod-order.txt` and moves its archives to the end of the list.
 - `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net).
 - `lib/settings.js`: settings reducer and the Mods-page toggles.
@@ -100,8 +101,10 @@ never by stubbing them per file.
   changing destination behaviour.
 - Dispatch actions instead of mutating shared Vortex state.
 - Keep notifications user-facing and actionable, with stable ids.
-- Touch `Fallout76Custom.ini` only inside `lib/custom-ini.js`, and never let the parser
-  create the file it writes. (why: [invariants](docs/invariants.md#fallout76customini))
+- Touch the platform's Fallout 76 custom INI only inside `lib/custom-ini.js`, and never
+  let the parser create the file it writes. Select the INI from the discovered executable:
+  Steam/Bethesda.net uses `Fallout76Custom.ini`; Xbox/Game Pass uses `Project76Custom.ini`.
+  (why: [invariants](docs/invariants.md#platform-custom-ini))
 - A deployed mod's `.ini` files and `UniMapConfig.xml` belong to the user: rescue them
   on `will-remove-mods` with an `onAsync` handler, write them over the extracted copies,
   resolve the deployed path from the mod's type, drop kept copies only on
@@ -173,8 +176,9 @@ never by stubbing them per file.
 - Standard Data subfolders include `interface`, `meshes`, `music`, `scripts`, `sound`,
   `strings`, `textures`, `materials`, `programs`, `video`, and `vis`; their internal
   structure must be retained.
-- `Fallout76Custom.ini` is maintained in `My Games/Fallout 76` under the Vortex documents
-  path.
+- The platform's custom INI is maintained under `My Games/Fallout 76` in the Vortex
+  documents path: Steam/Bethesda.net uses `Fallout76Custom.ini`; Xbox/Game Pass uses
+  `Project76Custom.ini`.
 - Game executable detection must support Steam (`Fallout76.exe`) and Xbox
   (`Project76_GamePass.exe`).
 
@@ -211,7 +215,8 @@ scratch profile, then say what you could not verify.
 ## Change checklist
 
 - Preserve game discovery for both Steam and Xbox.
-- Preserve `Fallout76Custom.ini` archive filtering semantics.
+- Preserve the platform custom INI's archive filtering semantics for both Steam and
+  Xbox/Game Pass.
 - Add or update tests for installer layout changes.
 - Update `README.md` or metadata only when user-visible behaviour or the version changes.
 
