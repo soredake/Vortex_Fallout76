@@ -27,10 +27,11 @@ platform's custom INI in sync with whatever is currently deployed.
 - **HUDModLoader support** — a HUD mod installed through Vortex is added to
   `Data/hudmodloader.ini`, the list HUDModLoader loads widgets from. A widget is an
   `interface/*.swf` shipped loose in the mod archive or inside one of its `.ba2`
-  files, and its line is the file name without the `.swf` extension. No table of mod
-  names is maintained, and an entry is never duplicated, including against a
-  hand-written line that keeps `.swf`. Disabling or uninstalling a mod removes its
-  line, and lines that belong to no installed mod are left untouched.
+  files, and its line is the file name without the `.swf` extension. The map-menu
+  replacement `mapmenu.swf` (used by UniMap) is not a HUD widget and is excluded. No
+  table of mod names is maintained, and an entry is never duplicated, including
+  against a hand-written line that keeps `.swf`. Disabling or uninstalling a mod
+  removes its line, and lines that belong to no installed mod are left untouched.
 - **UniMap support** — a UniMap map book mod installed through Vortex is added to
   `Data/UniMapConfig.xml`, the list UniMap loads map books from. A map book is a
   `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and its entry is

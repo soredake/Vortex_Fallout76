@@ -17,6 +17,7 @@ what you did not check.
 | HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
 | Install a HUD mod (e.g. BuffsMeter) | Its widget name (without `.swf`) appears in `Data/hudmodloader.ini` |
 | Install a HUD mod that ships `interface/*.swf` loose in its archive | The same line is added, with no duplicate when HUDModLoader's ini already lists it |
+| Install UniMap and Sample Maps, including an old `mapmenu` line in the INI | `mapmenu` is removed and not re-added; other lines remain intact |
 | Disable that HUD mod and deploy | The line is removed |
 | Re-enable it and deploy | The line comes back once |
 | Uninstall that HUD mod and deploy | The line is removed, and stays removed after the deployment restores HUDModLoader's ini |

@@ -130,6 +130,18 @@ test('widgetNamesFromEntries leaves the HUD framework itself out', () => {
   ]), []);
 });
 
+test('widgetNamesFromEntries excludes mapmenu, a game interface replacement', () => {
+  assert.deepEqual(hud.widgetNamesFromEntries([
+    'interface/mapmenu.swf',
+    'interface/HUDCondition.swf',
+  ]), ['HUDCondition']);
+});
+
+test('hudWidgetsOf ignores mapmenu from an attribute saved by an older version', () => {
+  assert.deepEqual(hud.hudWidgetsOf(modWithWidgets(['mapmenu', 'MapMenu.swf', 'HUDCondition'])),
+    ['HUDCondition']);
+});
+
 test('widgetNamesFromEntries drops a widget listed twice', () => {
   assert.deepEqual(hud.widgetNamesFromEntries([
     'interface/BuffsMeter.swf',
@@ -297,6 +309,18 @@ test('update ignores profiles of other games', async () => {
   assert.equal(readIni(), SHIPPED_INI);
 });
 
+test('update removes a stale mapmenu line left by an older widget scan', async () => {
+  writeIni('MapMenu.swf\r\nManualWidget\r\n');
+  const state = makeState({
+    mods: { unimap: modWithWidgets(['mapmenu']) },
+    modState: { unimap: { enabled: true } },
+  });
+
+  await hud.updateHudModLoaderIni(makeApi(state));
+
+  assert.equal(readIni(), 'ManualWidget\r\n');
+});
+
 test('uninstall removes the line, and a later deployment cannot bring it back', async () => {
   writeIni(SHIPPED_INI);
   const state = makeState({
@@ -422,6 +446,7 @@ test('an install records the HUD widgets its archives provide', async () => {
   writeGnrlArchive(path.join(extractPath, 'HUDCondition.ba2'), [
     { path: 'interface/HUDCondition.swf', data: Buffer.from('swf') },
     { path: 'interface/hudmenu.swf', data: Buffer.from('swf') },
+    { path: 'interface/mapmenu.swf', data: Buffer.from('swf') },
     { path: 'meshes/hud.nif', data: Buffer.from('nif') },
   ]);
   const api = makeApi(installState());

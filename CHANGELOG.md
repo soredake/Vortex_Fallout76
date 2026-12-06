@@ -16,6 +16,8 @@ dump of commit subjects.
 - A mod that ships two archives with one name is refused at install time instead
   of silently overwriting one of them, and archive list entries are compared
   without case, so a duplicate is kept once.
+- UniMap's `mapmenu.swf` is no longer treated as a HUDModLoader widget; stale
+  `mapmenu` lines left by an earlier scan are removed from `hudmodloader.ini`.
 
 ### Added
 

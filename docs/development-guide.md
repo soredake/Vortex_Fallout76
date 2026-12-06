@@ -36,7 +36,8 @@ The upstream links are collected in [docs/links.md](links.md).
 - `lib/ba2.js`: reads a mod's `.ba2` through the vendored reader and classifies a
   failure as damage or as a limitation of the reader.
 - `lib/hudmodloader.js`: maintains `Data/hudmodloader.ini` from the `hudwidgets`
-  attribute, which records `interface/*.swf` files shipped loose or inside archives.
+  attribute, which records HUD widgets shipped as `interface/*.swf` files loose or
+  inside archives; the map-menu replacement `mapmenu.swf` is excluded.
 - `lib/unimap.js`: maintains `Data/UniMapConfig.xml` from the `unimapbooks` attribute,
   which records UniMap map-book XML files and their page counts.
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`
@@ -75,7 +76,8 @@ The upstream links are collected in [docs/links.md](links.md).
 - HUDModLoader widget names come from the mod's own `interface/*.swf` files, loose in
   the mod archive or inside its `.ba2` archives. The INI line is the bare filename
   without `.swf`; a hand-written or older line with the extension represents the same
-  widget. The loader's framework SWFs are not widgets.
+  widget. The loader's framework SWFs and the map-menu replacement `mapmenu.swf` are
+  not widgets.
 - UniMap map books are loose `.xml` files under `UniMap_MapBooks/`. In
   `Data/UniMapConfig.xml`, books live in `<MapBooks>` as `<MapBook>` elements, and the
   page count is the highest `<Map Page="N">` number in the book. `<MapBooksPitt>` is a
