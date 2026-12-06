@@ -1,5 +1,12 @@
 #!/bin/sh
-# Pre-commit: run the release gates locally before anything reaches CI.
-npm test
+
+# Pre-commit: run the release gates locally before anything reaches CI. Build
+# the vendored bundle first so the tests exercise the artifact this commit
+# ships, and so a vendored-source edit regenerates the bundle instead of the
+# staleness test failing on the previous one; the diff gate at the end then
+# proves the staged bundle is exactly what CI will build. set -e keeps a
+# failing gate from being masked by a later one that succeeds.
+set -e
 npm run build:vendor
+npm test
 git diff --exit-code -- lib/vendor

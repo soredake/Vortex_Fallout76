@@ -102,11 +102,13 @@ async function confirm(question) {
 }
 
 /** The checks CI runs before a release may publish: tests must pass and the committed
- *  bundle must be exactly what rebuilding it produces. */
+ *  bundle must be exactly what rebuilding it produces. Building first means the tests
+ *  exercise the bundle that is about to be committed, and a change to vendored source
+ *  regenerates it rather than failing the staleness check on the previous one. */
 function runGates() {
   console.log('release: running the gates');
-  npm(['test']);
   npm(['run', 'build:vendor']);
+  npm(['test']);
   git(['diff', '--exit-code', '--', 'lib/vendor']);
 }
 
