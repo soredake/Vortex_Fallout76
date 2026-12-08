@@ -143,6 +143,14 @@ The manifest is a best-effort record and may be missing or stale, so a read fail
 logged and skipped rather than failing an otherwise valid install, and a source with
 no matching mod record is reported without a name.
 
+A `.swf` packed inside a `.ba2` is not a manifest entry: the manifest records the
+archive, not its members. Two different archives that both contain `interface/foo.swf`
+would otherwise install cleanly, and the game would load only one of them. The
+installer lists the `.swf` entries of the new mod's archives and of the archives other
+mods already deploy (read from `Data/`), and refuses the install when a path is
+provided on both sides, whether the other copy is loose or packed. The mod being
+replaced is excluded here as well.
+
 ## The BA2 reader is vendored and bundled
 
 Upstream (`soredake/ba2-toolkit`) is not published to npm, and its package ships only a

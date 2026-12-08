@@ -2,14 +2,21 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const nodeFs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { install } = require('./helpers/vortex-stub');
 
 const stub = install();
 const { installAndRegisterArchives } = require(path.join(__dirname, '..', 'lib', 'installer.js'));
-const { findDeployedFileConflicts, conflictMessage } =
-  require(path.join(__dirname, '..', 'lib', 'mod-conflicts.js'));
+const {
+  findDeployedFileConflicts,
+  findArchiveFileConflicts,
+  conflictMessage,
+  archiveConflictMessage,
+} = require(path.join(__dirname, '..', 'lib', 'mod-conflicts.js'));
+const { writeGnrlArchive } = require('./helpers/ba2-fixture');
 const vortexApi = stub.modules['vortex-api'];
 
 test.after(() => stub.restore());
@@ -20,12 +27,14 @@ test.beforeEach(() => {
     (api && api.manifest) || { version: 1, instance: 'test', files: [] };
 });
 
-function makeState(mods = {}) {
+function makeState(mods = {}, gamePath) {
   return {
     settings: {
       fallout76: {},
       mods: { installPath: { fallout76: 'staging' } },
-      gameMode: { discovered: { fallout76: {} } },
+      gameMode: {
+        discovered: { fallout76: gamePath === undefined ? {} : { path: gamePath } },
+      },
     },
     persistent: { mods: { fallout76: mods }, downloads: { files: {} } },
   };
@@ -41,8 +50,8 @@ function makeApi(state, manifest) {
   };
 }
 
-function runInstall(state, files, api, details) {
-  return installAndRegisterArchives(files, undefined, 'fallout76',
+function runInstall(state, files, api, details, extractPath) {
+  return installAndRegisterArchives(files, extractPath, 'fallout76',
     undefined, undefined, false, 'C:/downloads/Mod-1-1.7z', details, api);
 }
 
@@ -133,6 +142,119 @@ test('a root DLL mod is checked by its own refusal, not the plain-file refusal',
   await runInstall(state, ['dxgi.dll', 'xscal.ini'], api);
 
   assert.equal(api.notifications.length, 0);
+});
+
+test('findArchiveFileConflicts sees an SWF inside another deployed archive', () => {
+  const conflicts = findArchiveFileConflicts(
+    [],
+    { files: [{ relPath: 'Other.ba2', source: 'mod1', time: 1 }] },
+    [{ archive: 'Mine.ba2', entries: ['interface/foo.swf'] }],
+    [{ archive: 'Other.ba2', source: 'mod1', entries: ['Interface\\Foo.SWF'] }],
+    { state: makeState({ mod1: MOD }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts, [{
+    file: 'interface/foo.swf',
+    archive: 'Mine.ba2',
+    name: 'Other HUD',
+    otherArchive: 'Other.ba2',
+  }]);
+});
+
+test('findArchiveFileConflicts matches a packed SWF against a loose deployed one', () => {
+  const conflicts = findArchiveFileConflicts(
+    [],
+    { files: [{ relPath: 'interface/foo.swf', source: 'mod1', time: 1 }] },
+    [{ archive: 'Mine.ba2', entries: ['interface/foo.swf'] }],
+    [],
+    { state: makeState({ mod1: MOD }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts, [{
+    file: 'interface/foo.swf',
+    archive: 'Mine.ba2',
+    name: 'Other HUD',
+    otherArchive: undefined,
+  }]);
+});
+
+test('findArchiveFileConflicts matches a loose SWF against a packed deployed one', () => {
+  const conflicts = findArchiveFileConflicts(
+    [{ destination: 'interface/foo.swf' }],
+    { files: [{ relPath: 'Other.ba2', source: 'mod1', time: 1 }] },
+    [],
+    [{ archive: 'Other.ba2', source: 'mod1', entries: ['interface/foo.swf'] }],
+    { state: makeState({ mod1: MOD }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts, [{
+    file: 'interface/foo.swf',
+    archive: undefined,
+    name: 'Other HUD',
+    otherArchive: 'Other.ba2',
+  }]);
+});
+
+test('an SWF packed in a new .ba2 is refused when another deployed archive has it', async () => {
+  const temp = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-swf-conflict-'));
+  try {
+    const gamePath = path.join(temp, 'game');
+    const extractPath = path.join(temp, 'extract');
+    writeGnrlArchive(path.join(gamePath, 'Data', 'Other.ba2'),
+      [{ path: 'interface/foo.swf', data: Buffer.from('other') }]);
+    writeGnrlArchive(path.join(extractPath, 'Mine.ba2'),
+      [{ path: 'interface/foo.swf', data: Buffer.from('mine') }]);
+
+    const state = makeState({ mod1: MOD }, gamePath);
+    const api = makeApi(state, {
+      files: [{ relPath: 'Other.ba2', source: 'mod1', time: 1 }],
+    });
+
+    await assert.rejects(
+      runInstall(state, ['Mine.ba2'], api, undefined, extractPath),
+      (err) => err.constructor.name === 'UserCanceled');
+
+    assert.equal(api.notifications.length, 1);
+    const [notification] = api.notifications;
+    assert.equal(notification.type, 'error');
+    assert.equal(notification.id, 'fallout76-swf-conflicts');
+    assert.match(notification.message, /interface\/foo\.swf \(in Mine\.ba2\)/);
+    assert.match(notification.message, /already provided by "Other HUD" in Other\.ba2/);
+    assert.match(notification.message, /Two mods cannot provide the same SWF/);
+  } finally {
+    nodeFs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('an archive whose SWF does not collide is installed', async () => {
+  const temp = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-swf-clear-'));
+  try {
+    const gamePath = path.join(temp, 'game');
+    const extractPath = path.join(temp, 'extract');
+    writeGnrlArchive(path.join(gamePath, 'Data', 'Other.ba2'),
+      [{ path: 'interface/other.swf', data: Buffer.from('other') }]);
+    writeGnrlArchive(path.join(extractPath, 'Mine.ba2'),
+      [{ path: 'interface/foo.swf', data: Buffer.from('mine') }]);
+
+    const state = makeState({ mod1: MOD }, gamePath);
+    const api = makeApi(state, {
+      files: [{ relPath: 'Other.ba2', source: 'mod1', time: 1 }],
+    });
+
+    await runInstall(state, ['Mine.ba2'], api, undefined, extractPath);
+
+    assert.equal(api.notifications.length, 0);
+  } finally {
+    nodeFs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('archiveConflictMessage names the archives and the mod', () => {
+  const message = archiveConflictMessage([
+    { file: 'interface/foo.swf', archive: 'Mine.ba2', name: 'Other HUD', otherArchive: 'Other.ba2' },
+    { file: 'interface/bar.swf', archive: undefined, name: undefined, otherArchive: undefined },
+  ]);
+
+  assert.match(message, /interface\/foo\.swf \(in Mine\.ba2\) is already provided by "Other HUD" in Other\.ba2\./);
+  assert.match(message, /interface\/bar\.swf is already provided by another mod\./);
+  assert.match(message, /Disable the other mod and deploy/);
 });
 
 test('the conflict message lists every file it found', () => {

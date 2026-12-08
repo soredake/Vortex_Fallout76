@@ -29,6 +29,9 @@ dump of commit subjects.
   uncompressed (`FWS`) files, so a ZWS HUD widget is still recognized.
 - `README` and `INSTALL` documentation files in a mod archive are no longer
   deployed into the game folder.
+- Installing a mod whose `.ba2` packs a `.swf` another mod already provides is
+  refused, including when the other copy is loose or inside a different archive;
+  previously only files the game deploys directly were compared.
 
 ### Added
 
