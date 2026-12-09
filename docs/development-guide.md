@@ -85,6 +85,9 @@ The upstream links are collected in [docs/links.md](links.md).
   the extension represents the same widget. The loader's framework SWFs and the
   map-menu replacement `mapmenu.swf` are not widgets.
 - UniMap map books are loose `.xml` files under `UniMap_MapBooks/`. In
-  `Data/UniMapConfig.xml`, books live in `<MapBooks>` as `<MapBook>` elements, and the
-  page count is the highest `<Map Page="N">` number in the book. `<MapBooksPitt>` is a
-  separate list and is left alone.
+  `Data/UniMapConfig.xml`, books live in `<MapBooks>` as `<MapBook>`/`<MapPages>`
+  elements, and the page count is the highest `<Map Page="N">` number in the book.
+  The Pitt maps are a list of their own: a book whose file name contains `Pitt` goes
+  in `<MapBooksPitt>` as `<MapBookPitt>`/`<MapPagesPitt>`, with the next free number of
+  that list. The two lists number their books separately, and a book in the wrong list
+  never shows on the map it was made for.

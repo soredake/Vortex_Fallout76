@@ -42,7 +42,10 @@ platform's custom INI in sync with whatever is currently deployed.
   `Data/UniMapConfig.xml`, the list UniMap loads map books from. A map book is a
   `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and its entry is
   the `<MapBook>` element with the file path and the number of pages read from the
-  XML's `<Map Page="N">` elements. No table of mod names is maintained, and an
+  XML's `<Map Page="N">` elements. A book whose file name contains `Pitt` goes to
+  `<MapBooksPitt>` instead, as `<MapBookPitt>`: The Pitt maps are a list of their own,
+  and a book in the wrong list never shows on its map. No table of mod names is
+  maintained, and an
   entry is never duplicated, including against the shipped sample or a
   hand-written entry. Disabling or uninstalling a mod removes its map books, and
   they stay removed after a deployment restores UniMap's copy of the file. Entries

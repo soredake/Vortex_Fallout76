@@ -181,10 +181,22 @@ test('extractMapPagesEntries reads the page counts', () => {
 
 test('the Pitt books are a list of their own and are not read as books', () => {
   // <MapBookPitt> and <MapPagesPitt> belong to <MapBooksPitt>.
-  assert.deepEqual(unimap.extractMapBookEntries(SHIPPED_CONFIG).length, 1);
-  assert.ok(!SHIPPED_CONFIG.includes('MapBookPittSample.xml')
-    || !unimap.extractMapBookEntries(SHIPPED_CONFIG)
-      .some((entry) => entry.fileName.includes('Pitt')));
+  const books = unimap.extractMapBookEntries(SHIPPED_CONFIG);
+  assert.equal(books.length, 1);
+  assert.ok(!books.some((entry) => entry.fileName.includes('Pitt')));
+
+  const pittBooks = unimap.extractMapBookEntries(SHIPPED_CONFIG, 'pitt');
+  assert.equal(pittBooks.length, 1);
+  assert.equal(pittBooks[0].bookNumber, 1);
+  assert.equal(unimap.normalizeMapBookName(pittBooks[0].fileName), 'mapbookpittsample');
+  assert.deepEqual(unimap.extractMapPagesEntries(SHIPPED_CONFIG, 'pitt'),
+    [{ bookNumber: 1, pages: 1 }]);
+});
+
+test('sectionOf tells The Pitt maps apart by their file name', () => {
+  assert.equal(unimap.sectionOf('MyPittMap.xml'), 'pitt');
+  assert.equal(unimap.sectionOf('pitt-underground.xml'), 'pitt');
+  assert.equal(unimap.sectionOf('MyMap.xml'), 'regular');
 });
 
 test('extractMapBookEntries returns empty for a file without a MapBooks element', () => {
@@ -236,6 +248,54 @@ test('addUnimapEntries leaves the rest of the file alone', () => {
   const added = after.filter((line) => !before.includes(line));
   assert.equal(added.length, 1);
   assert.ok(added[0].includes('MyMap.xml'));
+});
+
+test('addUnimapEntries puts a Pitt book in the MapBooksPitt element', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [{ name: 'MyPittMap.xml', pages: 2 }]);
+
+  assert.equal(result.addedBooks.length, 1);
+  // The Pitt list has its own numbers, and its sample already holds 1.
+  assert.equal(result.addedBooks[0].bookNumber, 2);
+  assert.ok(result.content.includes('<MapBookPitt Book="2">'), 'the Pitt element is used');
+
+  const pitt = result.content.slice(result.content.indexOf('<MapBooksPitt>'));
+  const pittEnd = pitt.indexOf('</MapBooksPitt>');
+  assert.ok(pitt.indexOf('MyPittMap.xml') > 0 && pitt.indexOf('MyPittMap.xml') < pittEnd,
+    'the book has to be inside <MapBooksPitt>');
+
+  const books = result.content.slice(result.content.indexOf('<MapBooks>'),
+    result.content.indexOf('</MapBooks>'));
+  assert.ok(!books.includes('MyPittMap.xml'), 'the book is not in <MapBooks>');
+});
+
+test('addUnimapEntries keeps other books in the MapBooks element', () => {
+  const result = unimap.addUnimapEntries(SHIPPED_CONFIG, [
+    { name: 'MyMap.xml', pages: 3 },
+    { name: 'MyPittMap.xml', pages: 2 },
+  ]);
+
+  assert.equal(result.addedBooks.length, 2);
+  // Each list numbers its books on its own.
+  assert.ok(result.content.includes('<MapBook Book="2">'));
+  assert.ok(result.content.includes('<MapBookPitt Book="2">'));
+  assert.ok(result.content.includes('MyMap.xml</MapBook>'));
+  assert.ok(result.content.includes('MyPittMap.xml</MapBookPitt>'));
+});
+
+test('addUnimapEntries creates MapBooksPitt when the file has none', () => {
+  const config = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<UniMap>',
+    ' <MapBooks>',
+    ' </MapBooks>',
+    '</UniMap>',
+  ].join('\n');
+  const result = unimap.addUnimapEntries(config, [{ name: 'MyPittMap.xml', pages: 4 }]);
+
+  assert.equal(result.addedBooks.length, 1);
+  assert.ok(result.content.includes(' <MapBooksPitt>'));
+  assert.ok(result.content.includes('  <MapBookPitt Book="1">'));
+  assert.ok(result.content.includes(' </MapBooksPitt>'));
 });
 
 test('addUnimapEntries does not duplicate the shipped sample', () => {
@@ -317,6 +377,16 @@ test('removeUnimapEntries leaves the rest of the file alone', () => {
   assert.ok(result.content.includes('<DispMapBookName>yes</DispMapBookName>'));
 });
 
+test('removeUnimapEntries removes a Pitt book from MapBooksPitt', () => {
+  const result = unimap.removeUnimapEntries(SHIPPED_CONFIG, [{ name: 'MapBookPittSample.xml' }]);
+
+  assert.equal(result.removedBooks.length, 1);
+  assert.equal(result.removedPages.length, 1);
+  assert.ok(!result.content.includes('MapBookPittSample.xml'));
+  assert.ok(!result.content.includes('<MapPagesPitt Book="1">'));
+  assert.ok(result.content.includes('<MapBook Book="1">'), 'the regular sample stays');
+});
+
 test('removeUnimapEntries leaves an absent entry and the file alone', () => {
   const result = unimap.removeUnimapEntries(SHIPPED_CONFIG, [{ name: 'Missing.xml' }]);
 
@@ -334,6 +404,23 @@ test('reconcileUnimapEntries adds enabled mods and drops uninstalled ones', () =
   assert.equal(result.removed[0].fileName, 'UniMap_MapBooks\\MapBookSample.xml');
   assert.ok(result.content.includes('MyMap.xml'));
   assert.ok(!result.content.includes('MapBookSample.xml'));
+});
+
+test('reconcileUnimapEntries moves a Pitt book out of the MapBooks element', () => {
+  const wrongList = SHIPPED_CONFIG.replace(' </MapBooks>',
+    '  <MapBook Book="2">UniMap_MapBooks/MyPittMap.xml</MapBook>'
+      + '<MapPages Book="2">3</MapPages>\r\n </MapBooks>');
+
+  const result = unimap.reconcileUnimapEntries(wrongList,
+    [{ name: 'MyPittMap.xml', pages: 3 }], []);
+
+  assert.equal(result.added.length, 1);
+  assert.equal(result.removed.length, 1);
+  const books = result.content.slice(result.content.indexOf('<MapBooks>'),
+    result.content.indexOf('</MapBooks>'));
+  assert.ok(!books.includes('MyPittMap.xml'), 'no copy is left in <MapBooks>');
+  assert.ok(result.content.slice(result.content.indexOf('<MapBooksPitt>'))
+    .includes('MyPittMap.xml'), 'the book is in <MapBooksPitt>');
 });
 
 test('reconcileUnimapEntries keeps a pruned name a reinstalled mod needs again', () => {
@@ -377,6 +464,22 @@ test('update adds the map book entries of enabled mods', async () => {
   assert.ok(content.includes(
     '<MapBook Book="2">UniMap_MapBooks\\MyMap.xml</MapBook><MapPages Book="2">3</MapPages>'));
   assert.ok(content.includes('<MapBook Book="1">'), 'the shipped sample stays');
+});
+
+test('update adds a Pitt map book to the MapBooksPitt element', async () => {
+  writeConfig(SHIPPED_CONFIG);
+  const state = makeState({
+    mods: { pittmod: modWithBooks([{ name: 'AshHeapPittMap.xml', pages: 4 }]) },
+    modState: { pittmod: { enabled: true } },
+  });
+
+  await unimap.updateUnimapConfig(makeApi(state));
+
+  const content = readConfig();
+  assert.ok(content.includes('<MapBookPitt Book="2">'));
+  assert.ok(content.includes('AshHeapPittMap.xml'));
+  assert.ok(!content.slice(content.indexOf('<MapBooks>'), content.indexOf('</MapBooks>'))
+    .includes('AshHeapPittMap.xml'));
 });
 
 test('update does not duplicate an entry that is already listed', async () => {

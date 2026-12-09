@@ -26,6 +26,7 @@ what you did not check.
 | Update from 2.5.0 with HUD mods installed | Their widget names appear on the first start after updating |
 | Hand-written line in `hudmodloader.ini` | Preserved, including a missing trailing newline or a BOM |
 | Install a UniMap map book mod (a TZMap Unibook) | A `<MapBook Book="N">UniMap_MapBooks\<file>.xml</MapBook><MapPages Book="N">N</MapPages>` line appears inside `<MapBooks>` in `Data/UniMapConfig.xml`, and the page count matches the book's `<Map Page="N">` elements |
+| Install a UniMap map book mod whose book file name contains `Pitt` | A `<MapBookPitt Book="N">UniMap_MapBooks\<file>.xml</MapBookPitt><MapPagesPitt Book="N">N</MapPagesPitt>` line appears inside `<MapBooksPitt>`, and no line for it is added to `<MapBooks>` |
 | Install that mod again, or install a second mod with the same book | No duplicate entry |
 | The shipped sample book | Still listed, and not duplicated |
 | Disable that map book mod and deploy | Its entry is removed |

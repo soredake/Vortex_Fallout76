@@ -32,6 +32,9 @@ dump of commit subjects.
 - Installing a mod whose `.ba2` packs a `.swf` another mod already provides is
   refused, including when the other copy is loose or inside a different archive;
   previously only files the game deploys directly were compared.
+- A UniMap map book whose file name contains `Pitt` is now listed in
+  `<MapBooksPitt>` instead of `<MapBooks>`, so The Pitt maps appear on the map they
+  were made for. A book put in the wrong list by an earlier version is moved.
 
 ### Added
 
