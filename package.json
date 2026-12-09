@@ -2,7 +2,7 @@
   "private": true,
   "description": "Vortex game extension for Fallout 76",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build:vendor": "node scripts/build-vendor.js",

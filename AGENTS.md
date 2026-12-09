@@ -99,8 +99,8 @@ never by stubbing them per file.
 
 ## Testing
 
-Run `npm test` from the repository root with Node 20+ (the floor in `package.json`;
-CI also runs Node 22). It is the bare `node --test`: let the runner discover the files and
+Run `npm test` from the repository root with Node 22+ (the floor in `package.json`
+and in CI). It is the bare `node --test`: let the runner discover the files and
 do not pass a directory or glob, because Windows shells do not expand globs. Tests stub
 Vortex-only modules so installer behaviour runs in plain Node.js; do not add Vortex
 runtime dependencies to test setup when a stub or a pure function is enough.

@@ -10,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 20 is the floor declared in package.json engines; the extension itself
+        # 22 is the floor declared in package.json engines; the extension itself
         # runs on whatever Node Vortex's Electron bundles.
-        node-version: [20, 22]
+        node-version: [22]
     steps:
       - uses: actions/checkout@v7
 

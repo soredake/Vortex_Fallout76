@@ -188,7 +188,7 @@ agent coding conventions and the manual verification checklist.
 npm test
 ```
 
-Tests run on Node.js 20+, need no dependencies, and stub the Vortex runtime so the
+Tests run on Node.js 22+, need no dependencies, and stub the Vortex runtime so the
 extension logic can be exercised outside Vortex.
 
 `npm install` also points git at the committed `.githooks`, so a commit rebuilds the
