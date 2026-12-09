@@ -34,7 +34,11 @@ dump of commit subjects.
   previously only files the game deploys directly were compared.
 - A UniMap map book whose file name contains `Pitt` is now listed in
   `<MapBooksPitt>` instead of `<MapBooks>`, so The Pitt maps appear on the map they
-  were made for. A book put in the wrong list by an earlier version is moved.
+  were made for. A book put in the wrong list by an earlier version is moved, and its
+  existing entry in `<MapBooksPitt>` keeps its book number. A file without
+  `<MapBooksPitt>` is left as it is and reported in the log.
+- A UniMap map book whose mod update changed its page count now gets the new count
+  in `UniMapConfig.xml`; the entry used to keep the old one.
 
 ### Added
 

@@ -90,4 +90,8 @@ The upstream links are collected in [docs/links.md](links.md).
   The Pitt maps are a list of their own: a book whose file name contains `Pitt` goes
   in `<MapBooksPitt>` as `<MapBookPitt>`/`<MapPagesPitt>`, with the next free number of
   that list. The two lists number their books separately, and a book in the wrong list
-  never shows on the map it was made for.
+  never shows on the map it was made for: a required book in the other list is taken
+  out of it, and its entry in the right list is not touched, so its number stays.
+  A listed book keeps its entry, and a page count that changed in a mod update is
+  written into it. A file without `<MapBooksPitt>` is reported in the log, and its
+  Pitt books are left out: the extension does not write an element UniMap did not.
