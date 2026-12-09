@@ -13,6 +13,7 @@ const { installAndRegisterArchives } = require(path.join(__dirname, '..', 'lib',
 const {
   findDeployedFileConflicts,
   findArchiveFileConflicts,
+  findArchiveOverlaps,
   conflictMessage,
   archiveConflictMessage,
 } = require(path.join(__dirname, '..', 'lib', 'mod-conflicts.js'));
@@ -244,6 +245,22 @@ test('an archive whose SWF does not collide is installed', async () => {
   } finally {
     nodeFs.rmSync(temp, { recursive: true, force: true });
   }
+});
+
+test('findArchiveOverlaps reports a member two archives share', () => {
+  const overlaps = findArchiveOverlaps(
+    [{ archive: 'Mine.ba2', entries: ['textures/a.dds', 'meshes/b.nif'] }],
+    [{ archive: 'Other.ba2', source: 'other', entries: ['textures\\A.dds', 'textures/c.dds'] }]);
+
+  assert.deepEqual(overlaps, [
+    { file: 'textures/a.dds', archive: 'Mine.ba2', otherArchive: 'Other.ba2' },
+  ]);
+});
+
+test('findArchiveOverlaps reports nothing for archives that do not overlap', () => {
+  assert.deepEqual(findArchiveOverlaps(
+    [{ archive: 'Mine.ba2', entries: ['textures/a.dds'] }],
+    [{ archive: 'Other.ba2', entries: ['textures/b.dds'] }]), []);
 });
 
 test('archiveConflictMessage names the archives and the mod', () => {

@@ -39,12 +39,26 @@ dump of commit subjects.
   `<MapBooksPitt>` is left as it is and reported in the log.
 - A UniMap map book whose mod update changed its page count now gets the new count
   in `UniMapConfig.xml`; the entry used to keep the old one.
+- A conflict refusal names the owning mod in the log for every file, and an install
+  logs the archive members it shares with another mod's archive, so a mod that appears
+  to do nothing can be traced.
 
 ### Added
 
 - Xbox/Game Pass installs use `Project76Custom.ini`, selected from the discovered
   `Project76_GamePass.exe`; Steam and Bethesda.net installs continue to use
   `Fallout76Custom.ini`.
+- A release now needs a recorded manual check in Vortex. `npm run record:vortex`
+  writes `docs/vortex-check.md` after the matrix passes, and the release script
+  refuses a version whose `lib/` or `index.js` changed after that commit. No test can
+  start Vortex, so this is the only gate that covers what the extension writes into a
+  real one.
+
+### Changed
+
+- The name tables of deployed `.ba2` files are kept between installs and read again
+  only when an archive changes, so a large mod list does not slow every install that
+  ships an archive.
 
 ## [2.6.0] - 2026-12-05
 

@@ -90,6 +90,20 @@ test('listEntries returns the paths stored in the name table', () => {
   assert.deepEqual(listed.entries, ['interface/main.swf', 'meshes/architecture/house.nif']);
 });
 
+test('listEntries reads an archive again only after it changed', () => {
+  const file = path.join(tempRoot, 'cached.ba2');
+  writeGnrlArchive(file, [{ path: 'interface/one.swf', data: Buffer.from('one') }]);
+  assert.deepEqual(listEntries(file).entries, ['interface/one.swf']);
+
+  // A deployment writes a new archive under the same name: the old name table must
+  // not be answered from the cache.
+  writeGnrlArchive(file, [{ path: 'interface/two.swf', data: Buffer.from('two-two') }]);
+  assert.deepEqual(listEntries(file).entries, ['interface/two.swf']);
+
+  nodeFs.rmSync(file);
+  assert.equal(listEntries(file).ok, false, 'a missing archive is an error, not a hit');
+});
+
 test('a file that is not a BA2 is reported instead of thrown', () => {
   const bogus = path.join(tempRoot, 'renamed.ba2');
   nodeFs.writeFileSync(bogus, Buffer.alloc(64, 0x41));

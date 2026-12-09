@@ -154,6 +154,10 @@ ChatMod.ba2
   contains `bInvalidateOlderFiles=1` and that `sResourceArchive2List` lists your
   `.ba2` files. If the extension cannot read or write that file, Vortex shows an error
   notification.
+- **A mod is refused because another mod provides one of its files.** The notification
+  names the file and, when the deployment manifest knows it, the mod. Disable that mod
+  and deploy so its file is removed, then install this mod again. An update of the same
+  mod is not a conflict: the files of the version being replaced are not compared.
 - **A mod's files end up in the wrong folder.** The installer strips one wrapper
   folder and any leading `Data/`. An archive with two top-level content folders is
   left untouched on purpose rather than guessed at.

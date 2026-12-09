@@ -70,6 +70,42 @@ const SHIPPED_CONFIG = [
   '',
 ].join('\r\n');
 
+// The shape UniMap 1.3.13 ships: LF line endings, one-space indentation, the Pitt list
+// after the regular one, and a <MapBook> element of its own inside <Settings> for the
+// key bindings. That second element must not be read as a book, and the settings must
+// not be touched.
+const REAL_SHAPE_CONFIG = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<UniMap Creator="Unikko" Site="https://www.nexusmods.com/fallout76/mods/1534" Ver="1">',
+  '',
+  ' <UniMapVersion>1.3</UniMapVersion>',
+  '',
+  ' <MapBooks>',
+  '  <MapBook Book="1">UniMap_MapBooks/MapBookSample.xml</MapBook><MapPages Book="1">2</MapPages>',
+  ' </MapBooks>',
+  '',
+  ' <MapBooksPitt>',
+  '  <MapBookPitt Book="1">UniMap_MapBooks/MapBookPittSample.xml</MapBookPitt><MapPagesPitt Book="1">2</MapPagesPitt>',
+  ' </MapBooksPitt>',
+  '',
+  ' <QuickFT>',
+  '  <Activate>yes</Activate>',
+  ' </QuickFT>',
+  '',
+  ' <Settings>',
+  '  <MapBook>',
+  '   <CycleMapBook>no</CycleMapBook>',
+  '   <ForwardKeyCode>36</ForwardKeyCode>',
+  '  </MapBook>',
+  '  <MapPage>',
+  '   <CycleMapPage>no</CycleMapPage>',
+  '  </MapPage>',
+  ' </Settings>',
+  '',
+  '</UniMap>',
+  '',
+].join('\n');
+
 function writeConfig(content) {
   nodeFs.writeFileSync(UNIMAP_CONFIG_PATH(), content, 'utf8');
 }
@@ -197,6 +233,30 @@ test('sectionOf tells The Pitt maps apart by their file name', () => {
   assert.equal(unimap.sectionOf('MyPittMap.xml'), 'pitt');
   assert.equal(unimap.sectionOf('pitt-underground.xml'), 'pitt');
   assert.equal(unimap.sectionOf('MyMap.xml'), 'regular');
+});
+
+test('the settings MapBook element is not read as a book', () => {
+  // <Settings> has a <MapBook> of its own for the key bindings, with no Book number.
+  assert.equal(unimap.extractMapBookEntries(REAL_SHAPE_CONFIG).length, 1);
+  assert.equal(unimap.extractMapBookEntries(REAL_SHAPE_CONFIG, 'pitt').length, 1);
+
+  const removed = unimap.removeUnimapEntries(REAL_SHAPE_CONFIG, [{ name: 'Missing.xml' }]);
+  assert.equal(removed.content, REAL_SHAPE_CONFIG);
+});
+
+test('a config with LF line endings and a Settings block keeps both', () => {
+  const result = unimap.addUnimapEntries(REAL_SHAPE_CONFIG, [
+    { name: 'MyMap.xml', pages: 3 },
+    { name: 'MyPittMap.xml', pages: 2 },
+  ]);
+
+  assert.equal(result.addedBooks.length, 2);
+  assert.ok(result.content.includes('\n  <MapBook Book="2">'), 'the entry keeps LF');
+  assert.ok(result.content.includes('\n  <MapBookPitt Book="2">'),
+    'the Pitt entry keeps LF');
+
+  const settings = REAL_SHAPE_CONFIG.slice(REAL_SHAPE_CONFIG.indexOf(' <Settings>'));
+  assert.ok(result.content.endsWith(settings), 'the settings block is unchanged');
 });
 
 test('extractMapBookEntries returns empty for a file without a MapBooks element', () => {

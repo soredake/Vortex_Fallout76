@@ -56,6 +56,19 @@ what you did not check.
 | Install a mod that keeps its `.ba2` in a subfolder (with another top-level folder beside it) | The `.ba2` lands directly in `Data/`, and the install says where it went |
 | Launch the game | The executable Vortex picked exists (Steam or Game Pass) |
 
+## Recording the check
+
+The release script refuses to tag a version whose runtime changed after the last
+recorded run of this matrix. After the matrix passes, run:
+
+```bash
+npm run record:vortex
+```
+
+That writes `docs/vortex-check.md` with the commit and the date; commit it with the
+change. A later change to `lib/` or `index.js` makes the record stale, because those are
+the files Vortex runs. Docs, tests and release scripts do not affect it.
+
 ## What this matrix cannot cover
 
 - Anything that needs another extension: the DLL mod type and the install-time decisions

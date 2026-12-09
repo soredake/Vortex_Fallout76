@@ -20,6 +20,8 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { checkRecord } = require('./vortex-check.js');
+
 const repoRoot = path.join(__dirname, '..');
 process.chdir(repoRoot);
 
@@ -104,12 +106,18 @@ async function confirm(question) {
 /** The checks CI runs before a release may publish: tests must pass and the committed
  *  bundle must be exactly what rebuilding it produces. Building first means the tests
  *  exercise the bundle that is about to be committed, and a change to vendored source
- *  regenerates it rather than failing the staleness check on the previous one. */
+ *  regenerates it rather than failing the staleness check on the previous one.
+ *
+ * The manual check in Vortex is a gate too: no test here can start Vortex, so a release
+ * needs a record that the runtime in this commit was looked at by hand. */
 function runGates() {
   console.log('release: running the gates');
   npm(['run', 'build:vendor']);
   npm(['test']);
   git(['diff', '--exit-code', '--', 'lib/vendor']);
+
+  const recordProblem = checkRecord(repoRoot, git);
+  if (recordProblem !== undefined) fail(recordProblem);
 }
 
 /** The release run for a commit, or undefined while GitHub has not created it yet. */

@@ -126,7 +126,9 @@ Before finishing a change:
 
 No test can start Vortex. **After touching installer, INI, migration or event code, read
 [docs/verifying-in-vortex.md](docs/verifying-in-vortex.md) and run its matrix** on a
-scratch profile, then say what you could not verify.
+scratch profile, then say what you could not verify. After the matrix passes, run
+`npm run record:vortex`: it writes `docs/vortex-check.md` for the current commit, and the
+release script refuses a version whose `lib/` or `index.js` changed after that record.
 
 ## Change checklist
 
