@@ -98,3 +98,45 @@ jobs:
           body_path: release-notes.md
           files: dist/Vortex_Fallout76-${{ env.version }}.zip
           prerelease: ${{ contains(steps.tags.outputs.release_tag, '-') }}
+
+  # Publish the same packaged zip to Nexus Mods after the GitHub release exists.
+  # The script is idempotent: if this version already exists on Nexus it exits 0,
+  # so a rerun/retry is safe. Secrets are never logged.
+  nexus:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Resolve version
+        run: |
+          info_version=$(node -p "require('./info.json').version")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "$info_version" != "$tag" ]; then
+            echo "::error::Tag v$tag does not match info.json version $info_version"
+            exit 1
+          fi
+          echo "version=$info_version" >> "$GITHUB_ENV"
+
+      - name: Package extension zip
+        run: |
+          npm run package
+          test -f "dist/Vortex_Fallout76-${version}.zip"
+
+      - name: Publish to Nexus Mods
+        env:
+          NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
+          NEXUS_GAME_DOMAIN: fallout76
+          NEXUS_MOD_ID: '110'
+          NEXUS_FILE_ID: ${{ vars.NEXUS_FILE_ID }}
+          NEXUS_VERSION: ${{ env.version }}
+          NEXUS_ARCHIVE: dist/Vortex_Fallout76-${{ env.version }}.zip
+        run: node scripts/nexus-publish.js
