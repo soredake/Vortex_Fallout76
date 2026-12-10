@@ -438,7 +438,8 @@ async function putUpload(presignedUrl, buffer, { filename, md5Base64Value }) {
     headers: {
       'Content-Disposition': `attachment; filename="${filename}"`,
       'Content-MD5': md5Base64Value,
-      'Content-Length': String(buffer.length),
+      // Must match the presigned signature exactly (signed headers include content-type).
+      'Content-Type': '',
     },
     body: buffer,
   });
