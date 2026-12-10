@@ -8,15 +8,23 @@
  * Required env: NEXUS_API_KEY, NEXUS_GAME_DOMAIN, NEXUS_MOD_ID, NEXUS_VERSION,
  *   NEXUS_ARCHIVE (path to zip).
  * Optional: NEXUS_FILE_ID (mod file id to attach version to; auto-detected when
- *   omitted), NEXUS_BASE_URL (default https://api.nexusmods.com), NEXUS_DRY_RUN=1.
+ *   omitted), NEXUS_BASE_URL (default https://api.nexusmods.com), NEXUS_DRY_RUN=1,
+ *   NEXUS_COMMENT_THREAD_ID (posts/sticky release comment id; required to post
+ *   a stickied release post), NEXUS_DESCRIPTION_MARKDOWN|NEXUS_DESCRIPTION_PATH
+ *   or NEXUS_SYNC_DESCRIPTION=1 (opt-in description sync), NEXUS_POST_TEMPLATE|
+ *   NEXUS_POST_TEMPLATE_PATH, NEXUS_DOWNLOAD_URL, NEXUS_SKIP_DESCRIPTION=1,
+ *   NEXUS_SKIP_STICKY_POST=1.
  *
  * Behaviour:
- * - Auto-detects target mod file when NEXUS_FILE_ID not set (active main file;
- *   fails clearly if ambiguous).
- * - Idempotent: if the version already exists on the target mod file, exits 0.
+ * - Resolves the game-scoped mod to its unique Nexus mod id, then auto-detects
+ *   the target mod file when NEXUS_FILE_ID not set.
+ * - Idempotent: if the version already exists on the target mod file, skips
+ *   upload and can still sync description/sticky post.
  * - Uploads single-part (<=100MiB) via /uploads, finalises, polls until available,
  *   creates mod file version as main + primary + update_mod_version + archive_existing.
  * - Posts changelog entry converted from CHANGELOG.md markdown to Nexus BBCode.
+ * - Optionally syncs mod description (BBCode) when explicitly configured.
+ * - Optionally creates and pins a release comment (sticky post) via GraphQL v2.
  * - Never logs secrets.
  */
 
@@ -141,6 +149,54 @@ function markdownToNexusBbcode(markdown) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+function renderTemplate(template, values) {
+  let out = String(template || '');
+  for (const [key, value] of Object.entries(values || {})) {
+    out = out.split(`{{${key}}}`).join(String(value == null ? '' : value));
+  }
+  return out;
+}
+
+function renderStickyPost({
+  template = '',
+  name = 'Vortex Fallout 76',
+  version = '',
+  releaseNotes = '',
+  downloadUrl = '',
+} = {}) {
+  const source = renderTemplate(template, {
+    name,
+    version,
+    release_notes: releaseNotes,
+    download_url: downloadUrl,
+    mod_url: downloadUrl.replace(/\?tab=files$/, ''),
+  });
+  const bbcode = markdownToNexusBbcode(source);
+  if (!bbcode) fail('converted sticky post is empty');
+  return bbcode;
+}
+
+function renderReleaseContent({
+  descriptionMarkdown = '',
+  postTemplate = '',
+  name = 'Vortex Fallout 76',
+  version = '',
+  releaseNotes = '',
+  downloadUrl = '',
+} = {}) {
+  const description = markdownToNexusBbcode(descriptionMarkdown);
+  if (!description) fail('converted mod description is empty');
+  const stickyPost = renderStickyPost({ template: postTemplate, name, version, releaseNotes, downloadUrl });
+  return { description, stickyPost };
+}
+
+function normalizeBaseUrl(baseUrl) {
+  const raw = String(baseUrl || '').trim() || 'https://api.nexusmods.com';
+  const withoutSlash = raw.replace(/\/+$/, '');
+  const base = withoutSlash === 'https://api.nexusmods.com' ? `${withoutSlash}/v3` : withoutSlash;
+  return base.endsWith('/v3') ? base : `${base}/v3`;
+}
+
 function md5Base64(buffer) {
   return crypto.createHash('md5').update(buffer).digest('base64');
 }
@@ -150,7 +206,9 @@ function md5Hex(buffer) {
 }
 
 async function apiFetch(baseUrl, apiKey, route, options = {}) {
-  const url = route.startsWith('http') ? route : `${baseUrl}${route}`;
+  const url = route.startsWith('http')
+    ? route
+    : new URL(route.replace(/^\//, ''), baseUrl.replace(/\/?$/, '') + '/').toString();
   const headers = Object.assign({
     apikey: apiKey,
     Accept: 'application/json',
@@ -169,6 +227,133 @@ async function apiFetch(baseUrl, apiKey, route, options = {}) {
     throw err;
   }
   return data;
+}
+
+async function resolveModReference(baseUrl, apiKey, gameDomain, modId) {
+  const route = `/games/${encodeURIComponent(gameDomain)}/mods/${encodeURIComponent(modId)}`;
+  const data = await apiFetch(baseUrl, apiKey, route);
+  const mod = data && data.data;
+  if (!mod || !mod.id) fail(`Nexus Mods response for ${gameDomain}/mods/${modId} has no mod id`);
+  return {
+    id: String(mod.id),
+    gameScopedId: String(mod.game_scoped_id || modId),
+    name: String(mod.name || ''),
+    description: typeof mod.description === 'string' ? mod.description : '',
+    raw: mod,
+  };
+}
+
+async function syncModDescription(baseUrl, apiKey, modId, description) {
+  const rendered = String(description || '');
+  if (!rendered.trim()) fail('mod description is empty');
+  const currentResponse = await apiFetch(baseUrl, apiKey, `/mods/${encodeURIComponent(modId)}`);
+  const current = currentResponse && currentResponse.data && currentResponse.data.description;
+  if (current === rendered) return false;
+  await apiFetch(baseUrl, apiKey, `/mods/${encodeURIComponent(modId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: rendered }),
+  });
+  return true;
+}
+
+function graphqlErrorMessage(errors) {
+  return (Array.isArray(errors) ? errors : [])
+    .map((err) => (err && err.message) || String(err))
+    .join('; ');
+}
+
+async function graphqlFetch(baseUrl, apiKey, operation, query, variables) {
+  const url = new URL(baseUrl);
+  const graphqlUrl = `${url.origin}/v2/graphql`;
+  const response = await apiFetch(baseUrl, apiKey, graphqlUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, variables }),
+  });
+  const errors = response && response.errors;
+  if (Array.isArray(errors) && errors.length) {
+    throw new Error(`${operation} failed: ${graphqlErrorMessage(errors)}`);
+  }
+  return response || {};
+}
+
+async function findExistingReleaseComment(baseUrl, apiKey, commentThreadId, version) {
+  const threadId = String(commentThreadId || '');
+  if (!threadId) return null;
+  const marker = `Vortex Fallout 76 ${version} released`;
+  let after = null;
+  for (let page = 0; page < 10; page += 1) {
+    const response = await graphqlFetch(baseUrl, apiKey, 'commentThread', `
+      query commentThread($commentThreadId: ID!, $after: String) {
+        commentThread(commentThreadId: $commentThreadId) {
+          id
+          comments(first: 50, after: $after) {
+            nodes { id body isPinned }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+    `, { commentThreadId: threadId, after });
+    const thread = response && response.data && response.data.commentThread;
+    if (!thread) return null;
+    const comments = thread.comments;
+    const nodes = (comments && comments.nodes) || [];
+    const found = nodes.find((node) => node && typeof node.body === 'string' && node.body.includes(marker));
+    if (found) return { commentId: String(found.id), isPinned: !!found.isPinned };
+    const pageInfo = comments && comments.pageInfo;
+    if (!pageInfo || !pageInfo.hasNextPage || !pageInfo.endCursor) return null;
+    after = pageInfo.endCursor;
+  }
+  return null;
+}
+
+async function addStickyPost(baseUrl, apiKey, commentThreadId, body, { version = '' } = {}) {
+  const threadId = String(commentThreadId || '');
+  const postBody = String(body || '');
+  if (!threadId) fail('missing commentThreadId for sticky post');
+  if (!postBody.trim()) fail('sticky post body is empty');
+
+  if (version) {
+    const existing = await findExistingReleaseComment(baseUrl, apiKey, threadId, version);
+    if (existing) {
+      if (existing.isPinned) return { commentId: existing.commentId, skipped: true, reason: 'already-posted' };
+      await graphqlFetch(baseUrl, apiKey, 'pinComment', `
+        mutation pinComment($commentId: ID!) {
+          pinComment(commentId: $commentId) {
+            comment { id isPinned }
+          }
+        }
+      `, { commentId: existing.commentId });
+      return { commentId: existing.commentId, skipped: true, reason: 'already-posted-pinned-now' };
+    }
+  }
+
+  const created = await graphqlFetch(baseUrl, apiKey, 'createComment', `
+    mutation createComment($commentThreadId: ID!, $body: String!) {
+      createComment(commentThreadId: $commentThreadId, body: $body) {
+        comment { id }
+      }
+    }
+  `, { commentThreadId: threadId, body: postBody });
+  const commentId = created && created.data && created.data.createComment
+    && created.data.createComment.comment && created.data.createComment.comment.id;
+  if (!commentId) fail('createComment failed: response has no comment id; no sticky post was pinned');
+  const commentIdString = String(commentId);
+
+  try {
+    await graphqlFetch(baseUrl, apiKey, 'pinComment', `
+      mutation pinComment($commentId: ID!) {
+        pinComment(commentId: $commentId) {
+          comment { id isPinned }
+        }
+      }
+    `, { commentId: commentIdString });
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err);
+    throw new Error(`created comment ${commentIdString}; pinComment failed: ${message.replace(/^pinComment failed:\s*/, '')}`);
+  }
+  return { commentId: commentIdString, skipped: false };
 }
 
 async function getModFiles(baseUrl, apiKey, modId) {
@@ -305,6 +490,49 @@ async function addChangelog(baseUrl, apiKey, modId, { version, changelog }) {
   return data && data.data;
 }
 
+function resolveDescriptionSource(opts = {}) {
+  const explicit = opts.descriptionMarkdown || readEnv('NEXUS_DESCRIPTION_MARKDOWN');
+  if (explicit) return String(explicit);
+  const filePath = opts.descriptionPath || readEnv('NEXUS_DESCRIPTION_PATH');
+  if (filePath) {
+    if (!fs.existsSync(filePath)) fail(`description file not found: ${filePath}`);
+    return fs.readFileSync(filePath, 'utf8');
+  }
+  // Description sync is opt-in: overwriting a hand-maintained Nexus page is
+  // destructive, so only read README when explicitly requested.
+  const syncReadme = (opts.syncDescriptionFromReadme != null)
+    ? opts.syncDescriptionFromReadme
+    : readEnv('NEXUS_SYNC_DESCRIPTION') === '1';
+  if (syncReadme) {
+    const readmePath = opts.readmePath || path.join(process.cwd(), 'README.md');
+    if (fs.existsSync(readmePath)) return fs.readFileSync(readmePath, 'utf8');
+  }
+  return '';
+}
+
+function resolvePostTemplate(opts = {}) {
+  const explicit = opts.postTemplate || readEnv('NEXUS_POST_TEMPLATE');
+  if (explicit) return String(explicit);
+  const filePath = opts.postTemplatePath || readEnv('NEXUS_POST_TEMPLATE_PATH');
+  if (filePath) {
+    if (!fs.existsSync(filePath)) fail(`post template file not found: ${filePath}`);
+    return fs.readFileSync(filePath, 'utf8');
+  }
+  return [
+    '# {{name}} {{version}} released',
+    '',
+    '{{release_notes}}',
+    '',
+    '[Download on Nexus Mods]({{download_url}})',
+  ].join('\n');
+}
+
+function resolveDownloadUrl({ gameDomain, modId, version }) {
+  const explicit = readEnv('NEXUS_DOWNLOAD_URL');
+  if (explicit) return explicit;
+  return `https://www.nexusmods.com/${encodeURIComponent(gameDomain)}/mods/${encodeURIComponent(modId)}?tab=files`;
+}
+
 function validateVersion(version) {
   if (!/^[a-zA-Z0-9.-]+$/.test(version) || version.length > 50) {
     fail(`version "${version}" is not valid for Nexus (max 50, [a-zA-Z0-9.-]+)`);
@@ -321,17 +549,20 @@ async function publish(opts = {}) {
   const baseUrl = (opts.baseUrl || readEnv('NEXUS_BASE_URL', { fallback: DEFAULT_BASE })).replace(/\/$/, '');
   const apiKey = opts.apiKey || readEnv('NEXUS_API_KEY', { required: true });
   const gameDomain = opts.gameDomain || readEnv('NEXUS_GAME_DOMAIN', { required: true });
-  const modId = String(opts.modId || readEnv('NEXUS_MOD_ID', { required: true }));
+  const requestedModId = String(opts.modId || readEnv('NEXUS_MOD_ID', { required: true }));
   const version = String(opts.version || readEnv('NEXUS_VERSION', { required: true }));
   const archivePath = opts.archivePath || readEnv('NEXUS_ARCHIVE', { required: true });
   const explicitFileId = opts.fileId || readEnv('NEXUS_FILE_ID');
   const dryRun = opts.dryRun != null ? opts.dryRun : readEnv('NEXUS_DRY_RUN') === '1';
   const changelogPath = opts.changelogPath || path.join(process.cwd(), 'CHANGELOG.md');
+  const descriptionMarkdown = resolveDescriptionSource(opts);
+  const skipDescription = opts.skipDescription != null
+    ? opts.skipDescription
+    : readEnv('NEXUS_SKIP_DESCRIPTION') === '1' || !descriptionMarkdown;
+  const skipStickyPost = opts.skipStickyPost != null ? opts.skipStickyPost : readEnv('NEXUS_SKIP_STICKY_POST') === '1';
+  const commentThreadId = opts.commentThreadId || readEnv('NEXUS_COMMENT_THREAD_ID');
 
   validateVersion(version);
-  if (gameDomain !== 'fallout76') {
-    log(`warning: game domain is "${gameDomain}" (expected fallout76 for this repo)`);
-  }
 
   if (!fs.existsSync(archivePath)) fail(`archive not found: ${archivePath}`);
   const buffer = fs.readFileSync(archivePath);
@@ -346,11 +577,46 @@ async function publish(opts = {}) {
   const bbcode = markdownToNexusBbcode(section);
   if (!bbcode) fail('converted changelog is empty');
 
-  const fileId = await resolveTargetFileId({ baseUrl, apiKey, modId, explicitFileId });
-  const existing = await findExistingVersion(baseUrl, apiKey, fileId, version);
+  const postTemplate = resolvePostTemplate(opts);
+  const downloadUrl = resolveDownloadUrl({ gameDomain, modId: requestedModId, version });
+  const releaseContent = renderReleaseContent({
+    descriptionMarkdown: descriptionMarkdown || `# Vortex Fallout 76\n\n${section}`,
+    postTemplate,
+    name: 'Vortex Fallout 76',
+    version,
+    releaseNotes: section,
+    downloadUrl,
+  });
+
+  const baseV3 = normalizeBaseUrl(baseUrl);
+  const mod = await resolveModReference(baseV3, apiKey, gameDomain, requestedModId);
+  log(`resolved mod ${gameDomain}/${requestedModId} -> unique mod id ${mod.id}${mod.name ? ` (${mod.name})` : ''}`);
+
+  const fileId = await resolveTargetFileId({ baseUrl: baseV3, apiKey, modId: mod.id, explicitFileId });
+  const existing = await findExistingVersion(baseV3, apiKey, fileId, version);
   if (existing) {
-    log(`version ${version} already exists on mod file ${fileId} (version id ${existing.id}); nothing to do`);
-    return { skipped: true, reason: 'version-exists', fileId, versionId: existing.id };
+    log(`version ${version} already exists on mod file ${fileId} (version id ${existing.id}); publishing sticky post/description only`);
+    let descriptionUpdated = false;
+    let stickyPosted = null;
+    if (!skipDescription) {
+      descriptionUpdated = dryRun ? false : await syncModDescription(baseV3, apiKey, mod.id, releaseContent.description);
+      log(dryRun ? 'dry run enabled; skipping description sync' : (descriptionUpdated ? 'mod description updated' : 'mod description unchanged'));
+    } else {
+      log('description sync skipped');
+    }
+    if (!skipStickyPost) {
+      if (!commentThreadId) {
+        log('no NEXUS_COMMENT_THREAD_ID configured; skipping sticky post (release file already exists)');
+      } else if (dryRun) {
+        log('dry run enabled; skipping sticky post');
+      } else {
+        stickyPosted = await addStickyPost(baseV3, apiKey, commentThreadId, releaseContent.stickyPost, { version });
+        log(stickyPosted.skipped
+          ? `sticky post already exists for ${version}: comment ${stickyPosted.commentId} (${stickyPosted.reason})`
+          : `sticky post created and pinned: comment ${stickyPosted.commentId}`);
+      }
+    }
+    return { skipped: true, reason: 'version-exists', fileId, versionId: existing.id, descriptionUpdated, stickyPost: stickyPosted };
   }
 
   const filename = path.basename(archivePath);
@@ -359,24 +625,25 @@ async function publish(opts = {}) {
   const md5HexValue = md5Hex(buffer);
   const md5Base64Value = md5Base64(buffer);
 
-  log(`publishing ${filename} (${sizeBytes} bytes) to mod ${modId} file ${fileId} as version ${version}`);
+  log(`publishing ${filename} (${sizeBytes} bytes) to ${gameDomain}/mod ${mod.gameScopedId} (unique ${mod.id}) file ${fileId} as version ${version}`);
   log(`changelog: ${bbcode.length} chars (BBCode) from CHANGELOG.md [${version}]`);
+  log(`description/sticky post prepared (${releaseContent.description.length}/${releaseContent.stickyPost.length} BBCode chars)`);
 
   if (dryRun) {
     log('dry run enabled; skipping upload/create/post');
-    return { skipped: true, reason: 'dry-run', fileId };
+    return { skipped: true, reason: 'dry-run', fileId, modUniqueId: mod.id };
   }
 
-  const upload = await createSinglePartUpload(baseUrl, apiKey, { filename, sizeBytes, md5HexValue });
+  const upload = await createSinglePartUpload(baseV3, apiKey, { filename, sizeBytes, md5HexValue });
   log(`upload created: ${upload.id}`);
   await putUpload(upload.presigned_url, buffer, { filename, md5Base64Value });
   log('upload bytes sent');
-  await finaliseUpload(baseUrl, apiKey, upload.id);
+  await finaliseUpload(baseV3, apiKey, upload.id);
   log('upload finalised; waiting for availability');
-  await waitForAvailable(baseUrl, apiKey, upload.id);
+  await waitForAvailable(baseV3, apiKey, upload.id);
   log('upload available');
 
-  const created = await createModFileVersion(baseUrl, apiKey, fileId, {
+  const created = await createModFileVersion(baseV3, apiKey, fileId, {
     upload_id: upload.id,
     name,
     version,
@@ -389,12 +656,34 @@ async function publish(opts = {}) {
     archive_existing_file: true,
   });
   const versionId = created && created.version && created.version.id;
-  log(`mod file version created${versionId ? `: ${versionId}` : ''}`);
+  log(`mod file version created${versionId ? `: ${versionId}` : ''} (main/primary; mod version updated; previous file archived)`);
 
-  await addChangelog(baseUrl, apiKey, modId, { version, changelog: bbcode });
+  await addChangelog(baseV3, apiKey, mod.id, { version, changelog: bbcode });
   log(`changelog posted for ${version}`);
 
-  return { skipped: false, fileId, versionId, uploadId: upload.id };
+  let descriptionUpdated = false;
+  if (!skipDescription) {
+    descriptionUpdated = await syncModDescription(baseV3, apiKey, mod.id, releaseContent.description);
+    log(descriptionUpdated ? 'mod description updated' : 'mod description unchanged');
+  } else {
+    log('description sync skipped');
+  }
+
+  let stickyPosted = null;
+  if (!skipStickyPost) {
+    if (!commentThreadId) {
+      log('NEXUS_COMMENT_THREAD_ID not set; skipping sticky post (file upload/version/changelog/description completed)');
+    } else {
+      stickyPosted = await addStickyPost(baseV3, apiKey, commentThreadId, releaseContent.stickyPost, { version });
+      log(stickyPosted.skipped
+        ? `sticky post already exists for ${version}: comment ${stickyPosted.commentId} (${stickyPosted.reason})`
+        : `sticky post created and pinned: comment ${stickyPosted.commentId}`);
+    }
+  } else {
+    log('sticky post skipped');
+  }
+
+  return { skipped: false, fileId, versionId, uploadId: upload.id, modUniqueId: mod.id, descriptionUpdated, stickyPost: stickyPosted };
 }
 
 module.exports = {
@@ -402,6 +691,13 @@ module.exports = {
   markdownToNexusBbcode,
   convertInlineMarkdown,
   escapeBbcodeText,
+  renderTemplate,
+  renderStickyPost,
+  renderReleaseContent,
+  normalizeBaseUrl,
+  resolveModReference,
+  syncModDescription,
+  addStickyPost,
   pickMainFile,
   findExistingVersion,
   resolveTargetFileId,

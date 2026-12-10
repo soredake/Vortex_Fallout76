@@ -1,6 +1,16 @@
 'use strict';
 
-const { extractChangelogSection, markdownToNexusBbcode } = require('../scripts/nexus-publish');
+const {
+  extractChangelogSection,
+  markdownToNexusBbcode,
+  renderStickyPost,
+  renderTemplate,
+  resolveModReference,
+  syncModDescription,
+  addStickyPost,
+  normalizeBaseUrl,
+  renderReleaseContent,
+} = require('../scripts/nexus-publish');
 
 function normalize(text) {
   return String(text).replace(/\r\n/g, '\n').trim();
@@ -61,4 +71,169 @@ test('markdownToNexusBbcode escapes bbcode brackets in text', () => {
   const bb = markdownToNexusBbcode('Hello [b]world[/b]');
   assert.equal(bb.includes('[b]world[/b]'), false);
   assert.match(bb, /Hello/);
+});
+
+test('normalizeBaseUrl targets Nexus Mods v3 exactly once', () => {
+  assert.equal(normalizeBaseUrl(''), 'https://api.nexusmods.com/v3');
+  assert.equal(normalizeBaseUrl('https://api.nexusmods.com'), 'https://api.nexusmods.com/v3');
+  assert.equal(normalizeBaseUrl('https://api.nexusmods.com/'), 'https://api.nexusmods.com/v3');
+  assert.equal(normalizeBaseUrl('https://api.nexusmods.com/v3/'), 'https://api.nexusmods.com/v3');
+  assert.equal(normalizeBaseUrl('https://nexus.test/v3'), 'https://nexus.test/v3');
+});
+
+test('renderTemplate replaces release placeholders without regex replacement pitfalls', () => {
+  const out = renderTemplate('{{version}} {{version}} {{release_notes}} {{download_url}}', {
+    version: '2.6.1',
+    release_notes: '$& literal',
+    download_url: 'https://example.com/files?a=1&b=2',
+  });
+  assert.equal(out, '2.6.1 2.6.1 $& literal https://example.com/files?a=1&b=2');
+});
+
+test('renderStickyPost emits release BBCode with changelog and download link', () => {
+  const bb = renderStickyPost({
+    template: '# {{name}} {{version}} released\n\n{{release_notes}}\n\n[Download]({{download_url}})',
+    name: 'Vortex Fallout 76',
+    version: '2.6.1',
+    releaseNotes: '### Added\n\n- **Automation** for Nexus.',
+    downloadUrl: 'https://www.nexusmods.com/site/mods/110?tab=files',
+  });
+  assert.match(bb, /\[heading\]Vortex Fallout 76 2\.6\.1 released\[\/heading\]/);
+  assert.match(bb, /\[heading\]Added\[\/heading\]/);
+  assert.match(bb, /\[\*\] \[b\]Automation\[\/b\] for Nexus\./);
+  assert.match(bb, /\[url=https:\/\/www\.nexusmods\.com\/site\/mods\/110\?tab=files\]Download\[\/url\]/);
+  assert.doesNotMatch(bb, /\{\{/);
+});
+
+test('renderReleaseContent converts description source to BBCode', () => {
+  const { description, stickyPost } = renderReleaseContent({
+    descriptionMarkdown: '# Fallout 76\n\nVortex support.',
+    postTemplate: '{{version}}\n\n{{release_notes}}',
+    name: 'Vortex Fallout 76',
+    version: '2.6.1',
+    releaseNotes: '- Fixed.',
+    downloadUrl: 'https://example.com',
+  });
+  assert.match(description, /\[heading\]Fallout 76\[\/heading\]/);
+  assert.match(description, /Vortex support\./);
+  assert.match(stickyPost, /2\.6\.1/);
+  assert.match(stickyPost, /\[\*\] Fixed\./);
+});
+
+test('resolveModReference uses game-scoped mod id and returns unique id', async () => {
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    return {
+      ok: true,
+      status: 200,
+      async text() {
+        return JSON.stringify({ data: { id: '9856949944430', game_scoped_id: '110', description: 'old' } });
+      },
+    };
+  };
+  try {
+    const ref = await resolveModReference('https://api.nexusmods.com/v3', 'secret', 'site', '110');
+    assert.equal(ref.id, '9856949944430');
+    assert.equal(ref.gameScopedId, '110');
+    assert.equal(ref.description, 'old');
+    assert.equal(calls[0].url, 'https://api.nexusmods.com/v3/games/site/mods/110');
+    assert.equal(calls[0].options.headers.apikey, 'secret');
+  } finally { global.fetch = originalFetch; }
+});
+
+test('syncModDescription patches raw BBCode only when changed', async () => {
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if ((options.method || 'GET') === 'GET') {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { description: 'old' } }); } };
+    }
+    return { ok: true, status: 204, async text() { return ''; } };
+  };
+  try {
+    const changed = await syncModDescription('https://api.nexusmods.com/v3', 'secret', '9856949944430', '[b]new[/b]');
+    assert.equal(changed, true);
+    const patch = calls.find((c) => c.options.method === 'PATCH');
+    assert.ok(patch);
+    assert.equal(patch.url, 'https://api.nexusmods.com/v3/mods/9856949944430');
+    assert.equal(patch.options.headers['Content-Type'], 'application/json');
+    assert.deepEqual(JSON.parse(patch.options.body), { description: '[b]new[/b]' });
+  } finally { global.fetch = originalFetch; }
+});
+
+test('syncModDescription skips PATCH when rendered description is unchanged', async () => {
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    return { ok: true, status: 200, async text() { return JSON.stringify({ data: { description: 'same' } }); } };
+  };
+  try {
+    const changed = await syncModDescription('https://api.nexusmods.com/v3', 'secret', 'id', 'same');
+    assert.equal(changed, false);
+    assert.equal(calls.filter((c) => c.options.method === 'PATCH').length, 0);
+  } finally { global.fetch = originalFetch; }
+});
+
+test('addStickyPost creates and pins a comment with rendered BBCode', async () => {
+  const calls = [];
+  const originalFetch = global.fetch;
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const request = JSON.parse(options.body);
+    if (request.query.includes('createComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { createComment: { comment: { id: '99' } } } }); } };
+    }
+    return { ok: true, status: 200, async text() { return JSON.stringify({ data: { pinComment: { comment: { id: '99', isPinned: true } } } }); } };
+  };
+  try {
+    const result = await addStickyPost('https://api.nexusmods.com/v3', 'secret', '12345', '[b]Release[/b]');
+    assert.deepEqual(result, { commentId: '99', skipped: false });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].url, 'https://api.nexusmods.com/v2/graphql');
+    assert.equal(calls[0].options.headers.apikey, 'secret');
+    const create = JSON.parse(calls[0].options.body);
+    assert.match(create.query, /mutation/);
+    assert.match(create.query, /createComment/);
+    assert.deepEqual(create.variables, { commentThreadId: '12345', body: '[b]Release[/b]' });
+    const pin = JSON.parse(calls[1].options.body);
+    assert.match(pin.query, /pinComment/);
+    assert.deepEqual(pin.variables, { commentId: '99' });
+  } finally { global.fetch = originalFetch; }
+});
+
+test('addStickyPost surfaces GraphQL errors instead of treating HTTP 200 as success', async () => {
+  const originalFetch = global.fetch;
+  global.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async text() { return JSON.stringify({ errors: [{ message: 'not allowed' }], data: null }); },
+  });
+  try {
+    await assert.rejects(
+      () => addStickyPost('https://api.nexusmods.com/v3', 'secret', '12345', 'body'),
+      /createComment failed.*not allowed/i,
+    );
+  } finally { global.fetch = originalFetch; }
+});
+
+test('addStickyPost reports created comment id if pinning fails', async () => {
+  let call = 0;
+  const originalFetch = global.fetch;
+  global.fetch = async () => {
+    call += 1;
+    if (call === 1) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { createComment: { comment: { id: '99' } } } }); } };
+    }
+    return { ok: true, status: 200, async text() { return JSON.stringify({ errors: [{ message: 'no' }], data: null }); } };
+  };
+  try {
+    await assert.rejects(
+      () => addStickyPost('https://api.nexusmods.com/v3', 'secret', '12345', 'body'),
+      /comment 99.*pin.*no/i,
+    );
+  } finally { global.fetch = originalFetch; }
 });
