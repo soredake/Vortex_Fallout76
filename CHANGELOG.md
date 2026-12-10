@@ -5,6 +5,14 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Fixed
+
+- Publishing a release to Nexus Mods no longer fails during the archive upload:
+  the upload request now sends the signed `Content-Type` header that the
+  presigned upload URL requires.
+
 ## [2.6.1] - 2026-12-10
 
 ### Fixed
