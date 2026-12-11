@@ -279,10 +279,10 @@ async function graphqlFetch(baseUrl, apiKey, operation, query, variables) {
   return response || {};
 }
 
-async function findExistingReleaseComment(baseUrl, apiKey, commentThreadId, version) {
+async function listThreadComments(baseUrl, apiKey, commentThreadId) {
   const threadId = String(commentThreadId || '');
-  if (!threadId) return null;
-  const marker = `Vortex Fallout 76 ${version} released`;
+  if (!threadId) return [];
+  const nodes = [];
   let after = null;
   for (let page = 0; page < 10; page += 1) {
     const response = await graphqlFetch(baseUrl, apiKey, 'commentThread', `
@@ -297,16 +297,52 @@ async function findExistingReleaseComment(baseUrl, apiKey, commentThreadId, vers
       }
     `, { commentThreadId: threadId, after });
     const thread = response && response.data && response.data.commentThread;
-    if (!thread) return null;
+    if (!thread) return nodes;
     const comments = thread.comments;
-    const nodes = (comments && comments.nodes) || [];
-    const found = nodes.find((node) => node && typeof node.body === 'string' && node.body.includes(marker));
-    if (found) return { commentId: String(found.id), isPinned: !!found.isPinned };
+    nodes.push(...((comments && comments.nodes) || []));
     const pageInfo = comments && comments.pageInfo;
-    if (!pageInfo || !pageInfo.hasNextPage || !pageInfo.endCursor) return null;
+    if (!pageInfo || !pageInfo.hasNextPage || !pageInfo.endCursor) break;
     after = pageInfo.endCursor;
   }
+  return nodes;
+}
+
+async function findExistingReleaseComment(baseUrl, apiKey, commentThreadId, version) {
+  const threadId = String(commentThreadId || '');
+  if (!threadId) return null;
+  const marker = `Vortex Fallout 76 ${version} released`;
+  const nodes = await listThreadComments(baseUrl, apiKey, threadId);
+  const found = nodes.find((node) => node && typeof node.body === 'string' && node.body.includes(marker));
+  if (found) return { commentId: String(found.id), isPinned: !!found.isPinned };
   return null;
+}
+
+function isReleaseComment(body, excludeVersion = '') {
+  const text = String(body || '');
+  const match = text.match(/Vortex Fallout 76 ([^\s\]]+) released/);
+  if (!match) return false;
+  return excludeVersion ? match[1] !== excludeVersion : true;
+}
+
+async function unpinPreviousReleaseComments(baseUrl, apiKey, commentThreadId, version) {
+  const nodes = await listThreadComments(baseUrl, apiKey, commentThreadId);
+  const targets = nodes.filter((node) => node && node.isPinned && isReleaseComment(node.body, version));
+  const unpinned = [];
+  for (const node of targets) {
+    try {
+      await graphqlFetch(baseUrl, apiKey, 'unpinComment', `
+        mutation unpinComment($commentId: ID!) {
+          unpinComment(commentId: $commentId) {
+            comment { id isPinned }
+          }
+        }
+      `, { commentId: String(node.id) });
+      unpinned.push(String(node.id));
+    } catch (err) {
+      log(`could not unpin previous release sticky ${node.id}: ${(err && err.message) || String(err)}`);
+    }
+  }
+  return unpinned;
 }
 
 async function addStickyPost(baseUrl, apiKey, commentThreadId, body, { version = '' } = {}) {
@@ -318,7 +354,10 @@ async function addStickyPost(baseUrl, apiKey, commentThreadId, body, { version =
   if (version) {
     const existing = await findExistingReleaseComment(baseUrl, apiKey, threadId, version);
     if (existing) {
-      if (existing.isPinned) return { commentId: existing.commentId, skipped: true, reason: 'already-posted' };
+      if (existing.isPinned) {
+        const unpinned = await unpinPreviousReleaseComments(baseUrl, apiKey, threadId, version);
+        return { commentId: existing.commentId, skipped: true, reason: 'already-posted', unpinned };
+      }
       await graphqlFetch(baseUrl, apiKey, 'pinComment', `
         mutation pinComment($commentId: ID!) {
           pinComment(commentId: $commentId) {
@@ -326,7 +365,8 @@ async function addStickyPost(baseUrl, apiKey, commentThreadId, body, { version =
           }
         }
       `, { commentId: existing.commentId });
-      return { commentId: existing.commentId, skipped: true, reason: 'already-posted-pinned-now' };
+      const unpinned = await unpinPreviousReleaseComments(baseUrl, apiKey, threadId, version);
+      return { commentId: existing.commentId, skipped: true, reason: 'already-posted-pinned-now', unpinned };
     }
   }
 
@@ -354,7 +394,8 @@ async function addStickyPost(baseUrl, apiKey, commentThreadId, body, { version =
     const message = err && err.message ? err.message : String(err);
     throw new Error(`created comment ${commentIdString}; pinComment failed: ${message.replace(/^pinComment failed:\s*/, '')}`);
   }
-  return { commentId: commentIdString, skipped: false };
+  const unpinned = version ? await unpinPreviousReleaseComments(baseUrl, apiKey, threadId, version) : [];
+  return { commentId: commentIdString, skipped: false, unpinned };
 }
 
 async function getModFiles(baseUrl, apiKey, modId) {
@@ -704,6 +745,7 @@ module.exports = {
   resolveModReference,
   syncModDescription,
   addStickyPost,
+  isReleaseComment,
   pickMainFile,
   findExistingVersion,
   resolveTargetFileId,

@@ -8,6 +8,7 @@ const {
   resolveModReference,
   syncModDescription,
   addStickyPost,
+  isReleaseComment,
   normalizeBaseUrl,
   renderReleaseContent,
   putUpload,
@@ -194,7 +195,7 @@ test('addStickyPost creates and pins a comment with rendered BBCode', async () =
   };
   try {
     const result = await addStickyPost('https://api.nexusmods.com/v3', 'secret', '12345', '[b]Release[/b]');
-    assert.deepEqual(result, { commentId: '99', skipped: false });
+    assert.deepEqual(result, { commentId: '99', skipped: false, unpinned: [] });
     assert.equal(calls.length, 2);
     assert.equal(calls[0].url, 'https://api.nexusmods.com/v2/graphql');
     assert.equal(calls[0].options.headers.apikey, 'secret');
@@ -206,6 +207,82 @@ test('addStickyPost creates and pins a comment with rendered BBCode', async () =
     assert.match(pin.query, /pinComment/);
     assert.deepEqual(pin.variables, { commentId: '99' });
   } finally { global.fetch = originalFetch; }
+});
+
+test('addStickyPost unpins previous release stickies but keeps other pins', async () => {
+  const calls = [];
+  const originalFetch = global.fetch;
+  const threadNodes = [
+    { id: '10', body: '[heading]Vortex Fallout 76 2.6.3 released[/heading]\n[list][*] Old[/list]', isPinned: true },
+    { id: '7', body: 'Hello! I have taken over the development of this mod.', isPinned: true },
+  ];
+  let threadCalls = 0;
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const request = JSON.parse(options.body);
+    if (request.query.includes('mutation createComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { createComment: { comment: { id: '99' } } } }); } };
+    }
+    if (request.query.includes('unpinComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { unpinComment: { comment: { id: '10', isPinned: false } } } }); } };
+    }
+    if (request.query.includes('pinComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { pinComment: { comment: { id: '99', isPinned: true } } } }); } };
+    }
+    threadCalls += 1;
+    const nodes = threadCalls === 1
+      ? threadNodes
+      : [...threadNodes, { id: '99', body: '[heading]Vortex Fallout 76 2.6.4 released[/heading]', isPinned: true }];
+    return { ok: true, status: 200, async text() { return JSON.stringify({ data: { commentThread: { id: '12345', comments: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } }); } };
+  };
+  try {
+    const result = await addStickyPost('https://api.nexusmods.com/v3', 'secret', '12345', '[heading]Vortex Fallout 76 2.6.4 released[/heading]', { version: '2.6.4' });
+    assert.deepEqual(result, { commentId: '99', skipped: false, unpinned: ['10'] });
+    const unpins = calls.map((c) => JSON.parse(c.options.body)).filter((r) => r.query.includes('unpinComment'));
+    assert.equal(unpins.length, 1);
+    assert.deepEqual(unpins[0].variables, { commentId: '10' });
+  } finally { global.fetch = originalFetch; }
+});
+
+test('addStickyPost pins an existing release comment and unpins the one before it', async () => {
+  const calls = [];
+  const originalFetch = global.fetch;
+  let threadCalls = 0;
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    const request = JSON.parse(options.body);
+    if (request.query.includes('mutation createComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { createComment: { comment: { id: '50' } } } }); } };
+    }
+    if (request.query.includes('unpinComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { unpinComment: { comment: { id: '49', isPinned: false } } } }); } };
+    }
+    if (request.query.includes('pinComment')) {
+      return { ok: true, status: 200, async text() { return JSON.stringify({ data: { pinComment: { comment: { id: '50', isPinned: true } } } }); } };
+    }
+    threadCalls += 1;
+    const nodes = threadCalls === 1
+      ? [{ id: '50', body: 'Vortex Fallout 76 2.6.4 released', isPinned: false }]
+      : [
+        { id: '50', body: 'Vortex Fallout 76 2.6.4 released', isPinned: true },
+        { id: '49', body: 'Vortex Fallout 76 2.6.3 released', isPinned: true },
+      ];
+    return { ok: true, status: 200, async text() { return JSON.stringify({ data: { commentThread: { id: '1', comments: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } }); } };
+  };
+  try {
+    const result = await addStickyPost('https://api.nexusmods.com/v3', 'secret', '12345', '[b]body[/b]', { version: '2.6.4' });
+    assert.equal(result.commentId, '50');
+    assert.equal(result.reason, 'already-posted-pinned-now');
+    assert.deepEqual(result.unpinned, ['49']);
+    assert.ok(!calls.some((c) => JSON.parse(c.options.body).query.includes('createComment')));
+  } finally { global.fetch = originalFetch; }
+});
+
+test('isReleaseComment matches only generated release headers', () => {
+  assert.equal(isReleaseComment('[heading]Vortex Fallout 76 2.6.4 released[/heading]'), true);
+  assert.equal(isReleaseComment('Hello! I have taken over the development.'), false);
+  assert.equal(isReleaseComment('[heading]Vortex Fallout 76 2.6.3 released[/heading]', '2.6.3'), false);
+  assert.equal(isReleaseComment('[heading]Vortex Fallout 76 2.6.3 released[/heading]', '2.6.4'), true);
 });
 
 test('addStickyPost surfaces GraphQL errors instead of treating HTTP 200 as success', async () => {
