@@ -12,6 +12,8 @@ dump of commit subjects.
 - A release no longer tries to create the pinned Nexus post through the API,
   which cannot reach a mod's Posts tab: the release job writes the ready BBCode
   post to its summary so it can be pasted and pinned on the mod page.
+- The release now keeps the Nexus mod page description in sync with
+  `docs/nexus-description.md`, so the page states what the current version does.
 
 ## [2.6.3] - 2026-12-11
 

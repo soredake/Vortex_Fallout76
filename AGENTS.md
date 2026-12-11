@@ -165,3 +165,8 @@ release script refuses a version whose `lib/` or `index.js` changed after that r
   changelog heading is not.
 - Finding a dated section with no tag: fold it back under `Unreleased`, keeping the entries
   and dropping the date.
+- The Nexus mod page description is `docs/nexus-description.md` (Markdown, converted to
+  BBCode by `scripts/nexus-publish.js` and sent as `NEXUS_DESCRIPTION_PATH` in
+  `release.yml`), so edit that file when user-visible behaviour changes; the release
+  overwrites the page and skips the write when the text is unchanged. The same script
+  posts the changelog and prepares the release BBCode for the Posts tab, which has no API.

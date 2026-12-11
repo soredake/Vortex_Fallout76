@@ -106,46 +106,70 @@ function convertInlineMarkdown(text) {
 function markdownToNexusBbcode(markdown) {
   const lines = normalizeNewlines(markdown).split('\n');
   const out = [];
-  let inList = false;
   let listType = null; // 'ul' | 'ol'
+  let itemText = null; // lines of the current list item (markdown wraps them)
+  let paraText = null; // lines of the current paragraph
+
+  const flushItem = () => {
+    if (itemText != null) {
+      out.push(`[*] ${convertInlineMarkdown(itemText)}`);
+      itemText = null;
+    }
+  };
+  const flushParagraph = () => {
+    if (paraText != null) {
+      out.push(convertInlineMarkdown(paraText));
+      paraText = null;
+    }
+  };
   const closeList = () => {
-    if (inList) {
+    flushItem();
+    if (listType) {
       out.push('[/list]');
-      inList = false;
       listType = null;
     }
   };
 
   for (const rawLine of lines) {
     const line = rawLine.replace(/\s+$/, '');
+    if (line.trim() === '') {
+      closeList();
+      flushParagraph();
+      if (out.length && out[out.length - 1] !== '') out.push('');
+      continue;
+    }
     const heading = line.match(/^(#{1,6})\s+(.*)$/);
     if (heading) {
       closeList();
+      flushParagraph();
       const text = convertInlineMarkdown(heading[2].trim());
       out.push(`[heading]${text}[/heading]`);
       continue;
     }
     const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
     if (bullet) {
-      if (!inList || listType !== 'ul') { closeList(); out.push('[list]'); inList = true; listType = 'ul'; }
-      out.push(`[*] ${convertInlineMarkdown(bullet[1].trim())}`);
+      if (listType !== 'ul') { closeList(); flushParagraph(); out.push('[list]'); listType = 'ul'; }
+      flushItem();
+      itemText = bullet[1].trim();
       continue;
     }
     const numbered = line.match(/^\s*\d+\.\s+(.*)$/);
     if (numbered) {
-      if (!inList || listType !== 'ol') { closeList(); out.push('[list=1]'); inList = true; listType = 'ol'; }
-      out.push(`[*] ${convertInlineMarkdown(numbered[1].trim())}`);
+      if (listType !== 'ol') { closeList(); flushParagraph(); out.push('[list=1]'); listType = 'ol'; }
+      flushItem();
+      itemText = numbered[1].trim();
       continue;
     }
-    if (line.trim() === '') {
-      closeList();
-      if (out.length && out[out.length - 1] !== '') out.push('');
-      continue;
+    // A non-empty line after a list item or a paragraph continues it (markdown wraps
+    // prose at any column, and BBCode has no line-based continuation of its own).
+    if (itemText != null) {
+      itemText += ` ${line.trim()}`;
+    } else {
+      paraText = paraText == null ? line.trim() : `${paraText} ${line.trim()}`;
     }
-    closeList();
-    out.push(convertInlineMarkdown(line.trim()));
   }
   closeList();
+  flushParagraph();
   // collapse excessive blank lines
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }

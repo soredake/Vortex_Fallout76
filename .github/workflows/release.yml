@@ -137,6 +137,7 @@ jobs:
           NEXUS_GAME_DOMAIN: site
           NEXUS_MOD_ID: '110'
           NEXUS_FILE_ID: ${{ vars.NEXUS_FILE_ID }}
+          NEXUS_DESCRIPTION_PATH: docs/nexus-description.md
           NEXUS_VERSION: ${{ env.version }}
           NEXUS_ARCHIVE: dist/Vortex_Fallout76-${{ env.version }}.zip
         run: node scripts/nexus-publish.js

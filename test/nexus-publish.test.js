@@ -73,6 +73,11 @@ test('markdownToNexusBbcode converts common markdown conservatively', () => {
   assert.doesNotMatch(bb, /\*\*/);
 });
 
+test('markdownToNexusBbcode joins wrapped lines into one list item or paragraph', () => {
+  const bb = markdownToNexusBbcode('- First line\n  continues here **bold\n  span**\n- Second\n\nPlain\nline.');
+  assert.equal(bb, '[list]\n[*] First line continues here [b]bold span[/b]\n[*] Second\n[/list]\n\nPlain line.');
+});
+
 test('markdownToNexusBbcode escapes bbcode brackets in text', () => {
   const bb = markdownToNexusBbcode('Hello [b]world[/b]');
   assert.equal(bb.includes('[b]world[/b]'), false);
