@@ -10,7 +10,10 @@ const {
   addStickyPost,
   normalizeBaseUrl,
   renderReleaseContent,
+  putUpload,
 } = require('../scripts/nexus-publish');
+
+const http = require('node:http');
 
 function normalize(text) {
   return String(text).replace(/\r\n/g, '\n').trim();
@@ -236,4 +239,53 @@ test('addStickyPost reports created comment id if pinning fails', async () => {
       /comment 99.*pin.*no/i,
     );
   } finally { global.fetch = originalFetch; }
+});
+
+async function withUploadServer(handler, run) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    return await run(`http://127.0.0.1:${server.address().port}/upload`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test('putUpload sends the headers the presigned URL signs', async () => {
+  const seen = {};
+  await withUploadServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      seen.method = req.method;
+      seen.headers = req.headers;
+      seen.body = body;
+      res.end();
+    });
+  }, (url) => putUpload(url, Buffer.from('zip-bytes'), {
+    filename: 'Vortex_Fallout76-2.6.3.zip',
+    md5Base64Value: 'wkxyRPvlwOZvp7Cn8uDyBg==',
+  }));
+
+  assert.strictEqual(seen.method, 'PUT');
+  assert.strictEqual(seen.headers['content-type'], 'application/octet-stream');
+  assert.strictEqual(seen.headers['content-disposition'], 'attachment; filename="Vortex_Fallout76-2.6.3.zip"');
+  assert.strictEqual(seen.headers['content-md5'], 'wkxyRPvlwOZvp7Cn8uDyBg==');
+  assert.strictEqual(seen.body, 'zip-bytes');
+});
+
+test('putUpload reports the storage error when the upload is rejected', async () => {
+  await withUploadServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(403, { 'Content-Type': 'application/xml' });
+      res.end('<Error><Code>SignatureDoesNotMatch</Code></Error>');
+    });
+  }, async (url) => {
+    await assert.rejects(
+      () => putUpload(url, Buffer.from('x'), { filename: 'a.zip', md5Base64Value: 'x' }),
+      /upload PUT failed \(403\)[\s\S]*SignatureDoesNotMatch/,
+    );
+  });
 });

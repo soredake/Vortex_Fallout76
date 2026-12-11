@@ -5,6 +5,14 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Fixed
+
+- The release upload to Nexus Mods now succeeds: the archive PUT carries the
+  `Content-Type` (`application/octet-stream`) the presigned URL is signed for,
+  so storage accepts the file instead of rejecting it with a signature mismatch.
+
 ## [2.6.2] - 2026-12-10
 
 ### Fixed

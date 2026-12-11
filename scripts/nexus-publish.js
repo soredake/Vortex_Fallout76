@@ -433,13 +433,17 @@ async function createSinglePartUpload(baseUrl, apiKey, { filename, sizeBytes, md
 }
 
 async function putUpload(presignedUrl, buffer, { filename, md5Base64Value }) {
+  // The presigned URL signs content-disposition, content-md5 and content-type,
+  // so the PUT has to carry exactly the values the session was created with or
+  // storage rejects it with SignatureDoesNotMatch. Nexus's own client signs
+  // `application/octet-stream` for every upload (Vortex: nexus-api-v3
+  // uploadHeaders.ts), so this must not be empty or omitted.
   const res = await fetch(presignedUrl, {
     method: 'PUT',
     headers: {
       'Content-Disposition': `attachment; filename="${filename}"`,
       'Content-MD5': md5Base64Value,
-      // Must match the presigned signature exactly (signed headers include content-type).
-      'Content-Type': '',
+      'Content-Type': 'application/octet-stream',
     },
     body: buffer,
   });
@@ -702,6 +706,7 @@ module.exports = {
   pickMainFile,
   findExistingVersion,
   resolveTargetFileId,
+  putUpload,
   publish,
 };
 
