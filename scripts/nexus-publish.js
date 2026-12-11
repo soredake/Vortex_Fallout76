@@ -21,7 +21,8 @@
  * - Idempotent: if the version already exists on the target mod file, skips
  *   upload and can still sync description/sticky post.
  * - Uploads single-part (<=100MiB) via /uploads, finalises, polls until available,
- *   creates mod file version as main + primary + update_mod_version + archive_existing.
+ *   creates mod file version as main + primary + update_mod_version; previous
+ *   versions are kept, not archived.
  * - Posts changelog entry converted from CHANGELOG.md markdown to Nexus BBCode.
  * - Optionally syncs mod description (BBCode) when explicitly configured.
  * - Optionally creates and pins a release comment (sticky post) via GraphQL v2.
@@ -658,10 +659,10 @@ async function publish(opts = {}) {
     allow_mod_manager_download: true,
     show_requirements_pop_up: false,
     update_mod_version: true,
-    archive_existing_file: true,
+    archive_existing_file: false,
   });
   const versionId = created && created.version && created.version.id;
-  log(`mod file version created${versionId ? `: ${versionId}` : ''} (main/primary; mod version updated; previous file archived)`);
+  log(`mod file version created${versionId ? `: ${versionId}` : ''} (main/primary; mod version updated; previous versions kept for download)`);
 
   await addChangelog(baseV3, apiKey, mod.id, { version, changelog: bbcode });
   log(`changelog posted for ${version}`);
