@@ -9,23 +9,23 @@
  *   NEXUS_ARCHIVE (path to zip).
  * Optional: NEXUS_FILE_ID (mod file id to attach version to; auto-detected when
  *   omitted), NEXUS_BASE_URL (default https://api.nexusmods.com), NEXUS_DRY_RUN=1,
- *   NEXUS_COMMENT_THREAD_ID (posts/sticky release comment id; required to post
- *   a stickied release post), NEXUS_DESCRIPTION_MARKDOWN|NEXUS_DESCRIPTION_PATH
- *   or NEXUS_SYNC_DESCRIPTION=1 (opt-in description sync), NEXUS_POST_TEMPLATE|
- *   NEXUS_POST_TEMPLATE_PATH, NEXUS_DOWNLOAD_URL, NEXUS_SKIP_DESCRIPTION=1,
- *   NEXUS_SKIP_STICKY_POST=1.
+ *   NEXUS_DESCRIPTION_MARKDOWN|NEXUS_DESCRIPTION_PATH or NEXUS_SYNC_DESCRIPTION=1
+ *   (opt-in description sync), NEXUS_POST_TEMPLATE|NEXUS_POST_TEMPLATE_PATH,
+ *   NEXUS_DOWNLOAD_URL, NEXUS_SKIP_DESCRIPTION=1, NEXUS_SKIP_STICKY_POST=1.
  *
  * Behaviour:
  * - Resolves the game-scoped mod to its unique Nexus mod id, then auto-detects
  *   the target mod file when NEXUS_FILE_ID not set.
  * - Idempotent: if the version already exists on the target mod file, skips
- *   upload and can still sync description/sticky post.
+ *   upload and can still sync description.
  * - Uploads single-part (<=100MiB) via /uploads, finalises, polls until available,
  *   creates mod file version as main + primary + update_mod_version; previous
  *   versions are kept, not archived.
  * - Posts changelog entry converted from CHANGELOG.md markdown to Nexus BBCode.
  * - Optionally syncs mod description (BBCode) when explicitly configured.
- * - Optionally creates and pins a release comment (sticky post) via GraphQL v2.
+ * - Writes the release post BBCode to the GitHub Actions job summary: a mod's
+ *   Posts tab has no API (posting there needs the website session's comment form),
+ *   so the stickied post stays a copy-and-pin step. See writeStickyPostReminder.
  * - Never logs secrets.
  */
 
@@ -258,144 +258,36 @@ async function syncModDescription(baseUrl, apiKey, modId, description) {
   return true;
 }
 
-function graphqlErrorMessage(errors) {
-  return (Array.isArray(errors) ? errors : [])
-    .map((err) => (err && err.message) || String(err))
-    .join('; ');
-}
-
-async function graphqlFetch(baseUrl, apiKey, operation, query, variables) {
-  const url = new URL(baseUrl);
-  const graphqlUrl = `${url.origin}/v2/graphql`;
-  const response = await apiFetch(baseUrl, apiKey, graphqlUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-  });
-  const errors = response && response.errors;
-  if (Array.isArray(errors) && errors.length) {
-    throw new Error(`${operation} failed: ${graphqlErrorMessage(errors)}`);
+/**
+ * A mod's Posts tab is the legacy comment system, which the public API cannot
+ * reach: GraphQL v2 only serves the new comments used by collections, and the
+ * website's own form (`POST /mod/comment` with a session cookie and `_token`)
+ * is Cloudflare-protected, so it cannot run from CI. The release post is
+ * therefore prepared as BBCode for a copy-and-pin step: the GitHub Actions job
+ * summary when GITHUB_STEP_SUMMARY is set, the log otherwise.
+ */
+function writeStickyPostReminder({ bbcode, version, gameDomain, modId }) {
+  const body = String(bbcode || '').trim();
+  if (!body) fail('sticky post body is empty');
+  const postsUrl = `https://www.nexusmods.com/${encodeURIComponent(gameDomain)}/mods/${encodeURIComponent(modId)}?tab=posts`;
+  const summaryPath = readEnv('GITHUB_STEP_SUMMARY');
+  const markdown = [
+    `### Release post for ${version} (sticky)`,
+    '',
+    `Nexus has no API for a mod's Posts tab, so this post is not submitted automatically.`,
+    `Open [the Posts tab](${postsUrl}), paste the BBCode below as a new comment, then pin it.`,
+    '',
+    '```text',
+    body,
+    '```',
+  ].join('\n');
+  if (summaryPath) {
+    fs.appendFileSync(summaryPath, `${markdown}\n`);
+    log(`sticky post for ${version} prepared in the job summary (post it on ${postsUrl})`);
+    return { posted: false, summaryPath };
   }
-  return response || {};
-}
-
-async function listThreadComments(baseUrl, apiKey, commentThreadId) {
-  const threadId = String(commentThreadId || '');
-  if (!threadId) return [];
-  const nodes = [];
-  let after = null;
-  for (let page = 0; page < 10; page += 1) {
-    const response = await graphqlFetch(baseUrl, apiKey, 'commentThread', `
-      query commentThread($commentThreadId: ID!, $after: String) {
-        commentThread(commentThreadId: $commentThreadId) {
-          id
-          comments(first: 50, after: $after) {
-            nodes { id body isPinned }
-            pageInfo { hasNextPage endCursor }
-          }
-        }
-      }
-    `, { commentThreadId: threadId, after });
-    const thread = response && response.data && response.data.commentThread;
-    if (!thread) return nodes;
-    const comments = thread.comments;
-    nodes.push(...((comments && comments.nodes) || []));
-    const pageInfo = comments && comments.pageInfo;
-    if (!pageInfo || !pageInfo.hasNextPage || !pageInfo.endCursor) break;
-    after = pageInfo.endCursor;
-  }
-  return nodes;
-}
-
-async function findExistingReleaseComment(baseUrl, apiKey, commentThreadId, version) {
-  const threadId = String(commentThreadId || '');
-  if (!threadId) return null;
-  const marker = `Vortex Fallout 76 ${version} released`;
-  const nodes = await listThreadComments(baseUrl, apiKey, threadId);
-  const found = nodes.find((node) => node && typeof node.body === 'string' && node.body.includes(marker));
-  if (found) return { commentId: String(found.id), isPinned: !!found.isPinned };
-  return null;
-}
-
-function isReleaseComment(body, excludeVersion = '') {
-  const text = String(body || '');
-  const match = text.match(/Vortex Fallout 76 ([^\s\]]+) released/);
-  if (!match) return false;
-  return excludeVersion ? match[1] !== excludeVersion : true;
-}
-
-async function unpinPreviousReleaseComments(baseUrl, apiKey, commentThreadId, version) {
-  const nodes = await listThreadComments(baseUrl, apiKey, commentThreadId);
-  const targets = nodes.filter((node) => node && node.isPinned && isReleaseComment(node.body, version));
-  const unpinned = [];
-  for (const node of targets) {
-    try {
-      await graphqlFetch(baseUrl, apiKey, 'unpinComment', `
-        mutation unpinComment($commentId: ID!) {
-          unpinComment(commentId: $commentId) {
-            comment { id isPinned }
-          }
-        }
-      `, { commentId: String(node.id) });
-      unpinned.push(String(node.id));
-    } catch (err) {
-      log(`could not unpin previous release sticky ${node.id}: ${(err && err.message) || String(err)}`);
-    }
-  }
-  return unpinned;
-}
-
-async function addStickyPost(baseUrl, apiKey, commentThreadId, body, { version = '' } = {}) {
-  const threadId = String(commentThreadId || '');
-  const postBody = String(body || '');
-  if (!threadId) fail('missing commentThreadId for sticky post');
-  if (!postBody.trim()) fail('sticky post body is empty');
-
-  if (version) {
-    const existing = await findExistingReleaseComment(baseUrl, apiKey, threadId, version);
-    if (existing) {
-      if (existing.isPinned) {
-        const unpinned = await unpinPreviousReleaseComments(baseUrl, apiKey, threadId, version);
-        return { commentId: existing.commentId, skipped: true, reason: 'already-posted', unpinned };
-      }
-      await graphqlFetch(baseUrl, apiKey, 'pinComment', `
-        mutation pinComment($commentId: ID!) {
-          pinComment(commentId: $commentId) {
-            comment { id isPinned }
-          }
-        }
-      `, { commentId: existing.commentId });
-      const unpinned = await unpinPreviousReleaseComments(baseUrl, apiKey, threadId, version);
-      return { commentId: existing.commentId, skipped: true, reason: 'already-posted-pinned-now', unpinned };
-    }
-  }
-
-  const created = await graphqlFetch(baseUrl, apiKey, 'createComment', `
-    mutation createComment($commentThreadId: ID!, $body: String!) {
-      createComment(commentThreadId: $commentThreadId, body: $body) {
-        comment { id }
-      }
-    }
-  `, { commentThreadId: threadId, body: postBody });
-  const commentId = created && created.data && created.data.createComment
-    && created.data.createComment.comment && created.data.createComment.comment.id;
-  if (!commentId) fail('createComment failed: response has no comment id; no sticky post was pinned');
-  const commentIdString = String(commentId);
-
-  try {
-    await graphqlFetch(baseUrl, apiKey, 'pinComment', `
-      mutation pinComment($commentId: ID!) {
-        pinComment(commentId: $commentId) {
-          comment { id isPinned }
-        }
-      }
-    `, { commentId: commentIdString });
-  } catch (err) {
-    const message = err && err.message ? err.message : String(err);
-    throw new Error(`created comment ${commentIdString}; pinComment failed: ${message.replace(/^pinComment failed:\s*/, '')}`);
-  }
-  const unpinned = version ? await unpinPreviousReleaseComments(baseUrl, apiKey, threadId, version) : [];
-  return { commentId: commentIdString, skipped: false, unpinned };
+  log(`sticky post for ${version} is not submitted by the API; BBCode for ${postsUrl}:\n${body}`);
+  return { posted: false, summaryPath: '' };
 }
 
 async function getModFiles(baseUrl, apiKey, modId) {
@@ -607,7 +499,6 @@ async function publish(opts = {}) {
     ? opts.skipDescription
     : readEnv('NEXUS_SKIP_DESCRIPTION') === '1' || !descriptionMarkdown;
   const skipStickyPost = opts.skipStickyPost != null ? opts.skipStickyPost : readEnv('NEXUS_SKIP_STICKY_POST') === '1';
-  const commentThreadId = opts.commentThreadId || readEnv('NEXUS_COMMENT_THREAD_ID');
 
   validateVersion(version);
 
@@ -642,28 +533,26 @@ async function publish(opts = {}) {
   const fileId = await resolveTargetFileId({ baseUrl: baseV3, apiKey, modId: mod.id, explicitFileId });
   const existing = await findExistingVersion(baseV3, apiKey, fileId, version);
   if (existing) {
-    log(`version ${version} already exists on mod file ${fileId} (version id ${existing.id}); publishing sticky post/description only`);
+    log(`version ${version} already exists on mod file ${fileId} (version id ${existing.id}); syncing description and preparing the release post`);
     let descriptionUpdated = false;
-    let stickyPosted = null;
+    let stickyPost = null;
     if (!skipDescription) {
       descriptionUpdated = dryRun ? false : await syncModDescription(baseV3, apiKey, mod.id, releaseContent.description);
       log(dryRun ? 'dry run enabled; skipping description sync' : (descriptionUpdated ? 'mod description updated' : 'mod description unchanged'));
     } else {
       log('description sync skipped');
     }
-    if (!skipStickyPost) {
-      if (!commentThreadId) {
-        log('no NEXUS_COMMENT_THREAD_ID configured; skipping sticky post (release file already exists)');
-      } else if (dryRun) {
-        log('dry run enabled; skipping sticky post');
-      } else {
-        stickyPosted = await addStickyPost(baseV3, apiKey, commentThreadId, releaseContent.stickyPost, { version });
-        log(stickyPosted.skipped
-          ? `sticky post already exists for ${version}: comment ${stickyPosted.commentId} (${stickyPosted.reason})`
-          : `sticky post created and pinned: comment ${stickyPosted.commentId}`);
-      }
+    if (!skipStickyPost && !dryRun) {
+      stickyPost = writeStickyPostReminder({
+        bbcode: releaseContent.stickyPost,
+        version,
+        gameDomain,
+        modId: requestedModId,
+      });
+    } else {
+      log('sticky post reminder skipped');
     }
-    return { skipped: true, reason: 'version-exists', fileId, versionId: existing.id, descriptionUpdated, stickyPost: stickyPosted };
+    return { skipped: true, reason: 'version-exists', fileId, versionId: existing.id, descriptionUpdated, stickyPost };
   }
 
   const filename = path.basename(archivePath);
@@ -716,21 +605,19 @@ async function publish(opts = {}) {
     log('description sync skipped');
   }
 
-  let stickyPosted = null;
+  let stickyPost = null;
   if (!skipStickyPost) {
-    if (!commentThreadId) {
-      log('NEXUS_COMMENT_THREAD_ID not set; skipping sticky post (file upload/version/changelog/description completed)');
-    } else {
-      stickyPosted = await addStickyPost(baseV3, apiKey, commentThreadId, releaseContent.stickyPost, { version });
-      log(stickyPosted.skipped
-        ? `sticky post already exists for ${version}: comment ${stickyPosted.commentId} (${stickyPosted.reason})`
-        : `sticky post created and pinned: comment ${stickyPosted.commentId}`);
-    }
+    stickyPost = writeStickyPostReminder({
+      bbcode: releaseContent.stickyPost,
+      version,
+      gameDomain,
+      modId: requestedModId,
+    });
   } else {
-    log('sticky post skipped');
+    log('sticky post reminder skipped');
   }
 
-  return { skipped: false, fileId, versionId, uploadId: upload.id, modUniqueId: mod.id, descriptionUpdated, stickyPost: stickyPosted };
+  return { skipped: false, fileId, versionId, uploadId: upload.id, modUniqueId: mod.id, descriptionUpdated, stickyPost };
 }
 
 module.exports = {
@@ -744,8 +631,7 @@ module.exports = {
   normalizeBaseUrl,
   resolveModReference,
   syncModDescription,
-  addStickyPost,
-  isReleaseComment,
+  writeStickyPostReminder,
   pickMainFile,
   findExistingVersion,
   resolveTargetFileId,

@@ -5,6 +5,14 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Changed
+
+- A release no longer tries to create the pinned Nexus post through the API,
+  which cannot reach a mod's Posts tab: the release job writes the ready BBCode
+  post to its summary so it can be pasted and pinned on the mod page.
+
 ## [2.6.3] - 2026-12-11
 
 ### Fixed
