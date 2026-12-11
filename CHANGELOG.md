@@ -5,6 +5,13 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Changed
+
+- `npm run release` now fast-forwards the branch to origin after publishing, so the
+  next change starts from what shipped.
+
 ## [2.6.4] - 2026-12-11
 
 ### Changed

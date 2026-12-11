@@ -157,8 +157,9 @@ release script refuses a version whose `lib/` or `index.js` changed after that r
 - The release commit does the whole move at once: turn `Unreleased` into the dated heading
   for that version, bump `info.json`, and push the tag `release.yml` checks against it.
   `npm run release` does it from a clean tree: it runs the same gates as CI (tests and the
-  vendored bundle rebuild), commits the changelog move, tags, pushes and waits for the
-  release run. `npm run release -- --dry-run` prints the plan without touching anything.
+  vendored bundle rebuild), commits the changelog move, tags, pushes, waits for the
+  release run and then fast-forwards the branch to origin. `npm run release -- --dry-run`
+  prints the plan without touching anything.
 - `info.json` can legitimately move earlier: `test/metadata.test.js` fails when the
   declared version is below a migration's gate (`DLL_MOD_VERSION`), so adding a migration
   forces the bump before the release. A higher declared version is harmless; a dated

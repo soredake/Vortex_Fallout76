@@ -11,7 +11,8 @@
 //   2. runs the same gates CI runs — `npm test` and a rebuild of the vendored bundle —
 //      so a tag never points at a tree that would fail them;
 //   3. turns `## [Unreleased]` in CHANGELOG.md into `## [x.y.z] - <today>` and commits it;
-//   4. creates the tag, pushes the branch and the tag, then waits for the release run.
+//   4. creates the tag, pushes the branch and the tag, then waits for the release run;
+//   5. fast-forwards the branch to origin, so the next change starts from what shipped.
 //
 // Usage: `npm run release [-- --dry-run] [-- --yes] [-- --check]`.
 // `--check` runs the release gates and stops before releasing.
@@ -144,7 +145,8 @@ async function waitForRun(sha) {
 }
 
 /**
- * Pushes the release commit and its tag, then waits for the workflow.
+ * Pushes the release commit and its tag, then waits for the workflow, and finally
+ * brings the local branch up to date with origin.
  *
  * A failed tag push no longer strands the tag locally: the next run finds the commit
  * and tag at HEAD, takes the same path, and pushes them.
@@ -162,15 +164,35 @@ async function publish(version, branch) {
 
   const sha = git(['rev-parse', 'HEAD'], { capture: true });
   const runId = await waitForRun(sha);
-  if (runId === undefined) {
-    console.log(`\nrelease: pushed v${version}. The release workflow has not shown up yet;`
-      + ' follow it with `gh run list --workflow release.yml`');
-    return;
+  try {
+    if (runId === undefined) {
+      console.log(`\nrelease: pushed v${version}. The release workflow has not shown up yet;`
+        + ' follow it with `gh run list --workflow release.yml`');
+    } else {
+      gh(['run', 'watch', String(runId), '--exit-status']);
+      const url = gh(['release', 'view', `v${version}`, '--json', 'url', '-q', '.url'],
+        { capture: true });
+      console.log(`\nrelease: published ${url}`);
+    }
+  } finally {
+    // The branch and tag are pushed even when the workflow fails, so the checkout is
+    // kept current either way.
+    pull(branch);
   }
+}
 
-  gh(['run', 'watch', String(runId), '--exit-status']);
-  const url = gh(['release', 'view', `v${version}`, '--json', 'url', '-q', '.url'], { capture: true });
-  console.log(`\nrelease: published ${url}`);
+/**
+ * Fast-forwards the local branch after the release, so the next piece of work starts from
+ * what origin has. A diverged branch is reported rather than merged: the release already
+ * happened, and a merge commit here would bury the release commit under local work.
+ */
+function pull(branch) {
+  try {
+    git(['pull', '--no-rebase', '--ff-only', 'origin', branch]);
+  } catch (err) {
+    console.log(`\nrelease: the release is done, but ${branch} could not be fast-forwarded`
+      + ` to origin: ${err.message}`);
+  }
 }
 
 async function main() {
@@ -236,6 +258,7 @@ async function main() {
   plan(`move "## [Unreleased]" to "## [${version}] - ${date}" and commit it as "release: ${version}"`);
   plan(`tag the commit v${version} and push ${branch} and the tag to origin`);
   plan('wait for the release workflow to publish the artifact');
+  plan(`fast-forward ${branch} to origin afterwards`);
 
   if (dryRun) {
     console.log('\nrelease: --dry-run, nothing was changed');
