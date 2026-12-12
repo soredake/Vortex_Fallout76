@@ -34,10 +34,12 @@ platform's custom INI in sync with whatever is currently deployed.
   loader's HUDMenu host, and its line is the file name without the `.swf`
   extension. Checking the ActionScript is what keeps the game's own interface SWFs,
   which share the prerequisite classes, out of the list; the map-menu replacement
-  `mapmenu.swf` (used by UniMap) is excluded by name as well. No table of mod names
-  is maintained, and an entry is never duplicated, including against a hand-written
-  line that keeps `.swf`. Disabling or uninstalling a mod removes its line, and lines
-  that belong to no installed mod are left untouched.
+  `mapmenu.swf` (used by UniMap) is excluded by name as well, and so is everything
+  Text Chat ships, because Text Chat is the mod that hands the HUD to HUDModLoader
+  and its SWFs carry the HUDTools classes the game's own HUD is built from. No table
+  of mod names is maintained, and an entry is never duplicated, including against a
+  hand-written line that keeps `.swf`. Disabling or uninstalling a mod removes its
+  line, and lines that belong to no installed mod are left untouched.
 - **Text Chat support** — Text Chat (Nexus 151) takes over the HUDMenu, so every
   other HUD mod has to load through HUDModLoader (Nexus 3144). While both mods are
   enabled, HUDModLoader is listed in `[hudModListSettings]` `hudModList` in Text
@@ -47,7 +49,10 @@ platform's custom INI in sync with whatever is currently deployed.
   Disabling or uninstalling HUDModLoader takes the value out again. Text Chat only
   writes the file on its first launch and nothing here runs while the game is open,
   so a missing `chatmod.ini` is created with just that setting; the removal side
-  never creates one.
+  never creates one. Text Chat and HUDModLoader both ship `interface/hudmenu.swf`,
+  and that one name is allowed to be installed over: Text Chat replaces the menu and
+  its replacement loads HUDModLoader, so either copy works and the two mods are not
+  reported as conflicting.
 - **UniMap support** — a UniMap map book mod installed through Vortex is added to
   `Data/UniMapConfig.xml`, the list UniMap loads map books from. A map book is a
   `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and its entry is
@@ -187,7 +192,15 @@ ChatMod.ba2
   `requires-HUDMenu-host!` for a build that needs the loader's HUDMenu host; the line
   is its file name without `.swf`. A mod that puts the file in a subfolder, omits
   both, or ships some other interface SWF has to be added to `hudmodloader.ini`
-  by hand, as HUDModLoader's own instructions say.
+  by hand, as HUDModLoader's own instructions say. Text Chat's own SWFs are never
+  listed, even though they carry the HUDTools classes: Text Chat is the mod that
+  hands the HUD to HUDModLoader, so it cannot also be a widget in it. A line an
+  earlier version wrote is removed from `hudmodloader.ini` on the next update.
+- **A HUD mod was not installed because of `interface/hudmenu.swf`.** Only Text Chat
+  and HUDModLoader may share that file name, because Text Chat's replacement menu is
+  what loads HUDModLoader. Any other mod that ships `interface/hudmenu.swf` next to
+  one of them is still refused, so it has to be built against the loader's HUDMenu
+  host instead.
 - **A UniMap map book does not appear in `UniMapConfig.xml`.** The map book XML has to
   be loose in the mod archive, inside a `UniMap_MapBooks/` folder; it is not read out of
   a `.ba2` file. The entry is the file path and the page count from the XML's

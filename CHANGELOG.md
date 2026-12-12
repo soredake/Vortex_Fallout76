@@ -22,6 +22,18 @@ dump of commit subjects.
 - `npm run release` now fast-forwards the branch to origin after publishing, so the
   next change starts from what shipped.
 
+### Fixed
+
+- Text Chat's own SWFs are no longer written into `Data/hudmodloader.ini`. They
+  carry the HUDTools classes the game's HUD is built from, so they looked like
+  widgets, but Text Chat is the mod that hands the HUD to HUDModLoader and cannot
+  also load through it. A line an earlier version already wrote is taken out the
+  next time the list is updated.
+- Installing Text Chat over HUDModLoader (or the other way round) is no longer
+  refused over `interface/hudmenu.swf`. Both ship that file on purpose: Text Chat's
+  replacement menu is what loads HUDModLoader, so either copy works. Any other mod
+  that ships `interface/hudmenu.swf` next to one of them is still refused.
+
 ## [2.6.4] - 2026-12-11
 
 ### Changed

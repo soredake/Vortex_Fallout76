@@ -247,6 +247,152 @@ test('an archive whose SWF does not collide is installed', async () => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Text Chat and HUD Mod Loader share interface/hudmenu.swf
+// ---------------------------------------------------------------------------
+
+const TEXT_CHAT = {
+  installationPath: 'textchat',
+  attributes: { name: 'Text Chat', modId: 151, ba2archives: ['ChatMod.ba2'] },
+};
+const HUD_LOADER = {
+  installationPath: 'hudloader',
+  attributes: { name: 'HUD Mod Loader', modId: 3144, ba2archives: ['HUDModLoader.ba2'] },
+};
+
+test('findArchiveFileConflicts lets Text Chat and HUD Mod Loader both ship hudmenu.swf', () => {
+  // Text Chat's HUDMenu replacement loads HUD Mod Loader, so the pair works with
+  // either copy in Data/; it is the one SWF they are meant to share.
+  const conflicts = findArchiveFileConflicts(
+    [],
+    { files: [{ relPath: 'HUDModLoader.ba2', source: 'hudloader', time: 1 }] },
+    [{ archive: 'ChatMod.ba2', entries: ['interface/hudmenu.swf', 'interface/TextChat.swf'] }],
+    [{
+      archive: 'HUDModLoader.ba2',
+      source: 'hudloader',
+      entries: ['interface/hudmenu.swf', 'interface/hudmodloader.swf'],
+    }],
+    { state: makeState({ hudloader: HUD_LOADER }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts, []);
+});
+
+test('findArchiveFileConflicts lets HUD Mod Loader ship hudmenu.swf over Text Chat', () => {
+  // The same install in the other direction: HUD Mod Loader is installed second.
+  const conflicts = findArchiveFileConflicts(
+    [],
+    { files: [{ relPath: 'ChatMod.ba2', source: 'textchat', time: 1 }] },
+    [{ archive: 'HUDModLoader.ba2', entries: ['interface/hudmenu.swf'] }],
+    [{ archive: 'ChatMod.ba2', source: 'textchat', entries: ['interface/hudmenu.swf'] }],
+    { state: makeState({ textchat: TEXT_CHAT }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts, []);
+});
+
+test('findArchiveFileConflicts still refuses hudmenu.swf against a third HUD mod', () => {
+  // Only this pair coexists: any other mod shipping hudmenu.swf replaces the same
+  // menu, and one of the two silently stops working.
+  const conflicts = findArchiveFileConflicts(
+    [],
+    { files: [{ relPath: 'Other.ba2', source: 'mod1', time: 1 }] },
+    [{ archive: 'ChatMod.ba2', entries: ['interface/hudmenu.swf'] }],
+    [{ archive: 'Other.ba2', source: 'mod1', entries: ['interface/hudmenu.swf'] }],
+    { state: makeState({ mod1: MOD }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts, [{
+    file: 'interface/hudmenu.swf',
+    archive: 'ChatMod.ba2',
+    name: 'Other HUD',
+    otherArchive: 'Other.ba2',
+  }]);
+});
+
+test('findArchiveFileConflicts still reports other SWFs the pair has in common', () => {
+  const conflicts = findArchiveFileConflicts(
+    [],
+    { files: [{ relPath: 'HUDModLoader.ba2', source: 'hudloader', time: 1 }] },
+    [{ archive: 'ChatMod.ba2', entries: ['interface/hudmenu.swf', 'interface/shared.swf'] }],
+    [{ archive: 'HUDModLoader.ba2', source: 'hudloader', entries: ['interface/shared.swf'] }],
+    { state: makeState({ hudloader: HUD_LOADER }), gameId: 'fallout76' });
+
+  assert.deepEqual(conflicts.map((conflict) => conflict.file), ['interface/shared.swf']);
+});
+
+test('installing Text Chat over a deployed HUD Mod Loader is not refused', async () => {
+  const temp = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-hudmenu-pair-'));
+  try {
+    const gamePath = path.join(temp, 'game');
+    const extractPath = path.join(temp, 'extract');
+    writeGnrlArchive(path.join(gamePath, 'Data', 'HUDModLoader.ba2'),
+      [{ path: 'interface/hudmenu.swf', data: Buffer.from('loader menu') }]);
+    writeGnrlArchive(path.join(extractPath, 'ChatMod.ba2'), [
+      { path: 'interface/hudmenu.swf', data: Buffer.from('chat menu') },
+      { path: 'interface/TextChat.swf', data: Buffer.from('chat') },
+    ]);
+
+    const state = makeState({ hudloader: HUD_LOADER }, gamePath);
+    const api = makeApi(state, {
+      files: [{ relPath: 'HUDModLoader.ba2', source: 'hudloader', time: 1 }],
+    });
+
+    await runInstall(state, ['ChatMod.ba2'], api, undefined, extractPath);
+
+    assert.deepEqual(api.notifications, []);
+  } finally {
+    nodeFs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('installing HUD Mod Loader over a deployed Text Chat is not refused', async () => {
+  const temp = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-hudmenu-pair-rev-'));
+  try {
+    const gamePath = path.join(temp, 'game');
+    const extractPath = path.join(temp, 'extract');
+    writeGnrlArchive(path.join(gamePath, 'Data', 'ChatMod.ba2'),
+      [{ path: 'interface/hudmenu.swf', data: Buffer.from('chat menu') }]);
+    writeGnrlArchive(path.join(extractPath, 'HUDModLoader.ba2'), [
+      { path: 'interface/hudmenu.swf', data: Buffer.from('loader menu') },
+      { path: 'interface/hudmodloader.swf', data: Buffer.from('loader') },
+    ]);
+
+    const state = makeState({ textchat: TEXT_CHAT }, gamePath);
+    const api = makeApi(state, {
+      files: [{ relPath: 'ChatMod.ba2', source: 'textchat', time: 1 }],
+    });
+
+    await runInstall(state, ['HUDModLoader.ba2'], api, undefined, extractPath);
+
+    assert.deepEqual(api.notifications, []);
+  } finally {
+    nodeFs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('installing Text Chat over a third HUD mod is still refused', async () => {
+  const temp = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fo76-hudmenu-third-'));
+  try {
+    const gamePath = path.join(temp, 'game');
+    const extractPath = path.join(temp, 'extract');
+    writeGnrlArchive(path.join(gamePath, 'Data', 'Other.ba2'),
+      [{ path: 'interface/hudmenu.swf', data: Buffer.from('other menu') }]);
+    writeGnrlArchive(path.join(extractPath, 'ChatMod.ba2'),
+      [{ path: 'interface/hudmenu.swf', data: Buffer.from('chat menu') }]);
+
+    const state = makeState({ mod1: MOD }, gamePath);
+    const api = makeApi(state, {
+      files: [{ relPath: 'Other.ba2', source: 'mod1', time: 1 }],
+    });
+
+    await assert.rejects(
+      runInstall(state, ['ChatMod.ba2'], api, undefined, extractPath),
+      (err) => err.constructor.name === 'UserCanceled');
+
+    assert.equal(api.notifications[0].id, 'fallout76-swf-conflicts');
+  } finally {
+    nodeFs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
 test('findArchiveOverlaps reports a member two archives share', () => {
   const overlaps = findArchiveOverlaps(
     [{ archive: 'Mine.ba2', entries: ['textures/a.dds', 'meshes/b.nif'] }],
