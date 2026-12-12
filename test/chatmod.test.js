@@ -324,6 +324,27 @@ test('update adds the entry when both mods are enabled', async () => {
   assert.ok(readIni().includes('hudModList=hudmodloader\r\n'));
 });
 
+test('update creates chatmod.ini when the game has not written it yet', async () => {
+  // Text Chat writes its config on its first launch, and nothing in Vortex runs
+  // while the game is open: a user who installs both mods and starts the game once
+  // would otherwise never get the entry.
+  const api = makeApi(bothInstalled());
+  assert.equal(nodeFs.existsSync(INI_PATH()), false);
+
+  await chatmod.updateChatmodIni(api);
+
+  assert.equal(readIni(), '[hudModListSettings]\nhudModList=hudmodloader');
+});
+
+test('update creates Data/configuration/ together with a missing chatmod.ini', async () => {
+  nodeFs.rmSync(path.join(gamePath, 'Data', 'configuration'), { recursive: true, force: true });
+  const api = makeApi(bothInstalled());
+
+  await chatmod.updateChatmodIni(api);
+
+  assert.ok(readIni().includes('hudModList=hudmodloader'));
+});
+
 test('update removes the entry when the HUD Mod Loader is disabled', async () => {
   writeIni(GENERATED_INI.replace('hudModList=', 'hudModList=hudmodloader'));
   const api = makeApi(hudLoaderDisabled());
@@ -347,8 +368,10 @@ test('update keeps the entry when HUD Mod Loader is enabled but Text Chat is not
   assert.ok(readIni().includes('hudModList=hudmodloader\r\n'));
 });
 
-test('update never creates a missing chatmod.ini', async () => {
-  const api = makeApi(bothInstalled());
+test('removing never creates a missing chatmod.ini', async () => {
+  // The removal direction has nothing to remove, and must not write an empty file
+  // over one Text Chat has not made yet.
+  const api = makeApi(hudLoaderDisabled());
 
   await chatmod.updateChatmodIni(api);
 

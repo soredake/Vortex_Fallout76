@@ -40,8 +40,9 @@ The upstream links are collected in [docs/links.md](links.md).
   inside archives; the map-menu replacement `mapmenu.swf` is excluded.
 - `lib/chatmod.js`: keeps HUDModLoader in Text Chat's own
   `Data/configuration/chatmod.ini` (`[hudModListSettings]` `hudModList`) while both
-  mods are enabled. The file belongs to Text Chat and is edited in place, never
-  created.
+  mods are enabled. The file belongs to Text Chat and is edited in place; a missing
+  one is created with just that setting, because Text Chat only writes it on its
+  first launch and nothing in Vortex runs while the game is open.
 - `lib/unimap.js`: maintains `Data/UniMapConfig.xml` from the `unimapbooks` attribute,
   which records UniMap map-book XML files and their page counts.
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`

@@ -44,8 +44,10 @@ platform's custom INI in sync with whatever is currently deployed.
   Chat's `Data/configuration/chatmod.ini`, which is what makes Text Chat hand the HUD
   to it. The value is added at the end of an existing list and never duplicated; the
   rest of the file, its line endings, BOM and other settings are left byte-identical.
-  Disabling or uninstalling HUDModLoader takes the value out again. The file is Text
-  Chat's and is never created: until Text Chat has written it there is nothing to add.
+  Disabling or uninstalling HUDModLoader takes the value out again. Text Chat only
+  writes the file on its first launch and nothing here runs while the game is open,
+  so a missing `chatmod.ini` is created with just that setting; the removal side
+  never creates one.
 - **UniMap support** — a UniMap map book mod installed through Vortex is added to
   `Data/UniMapConfig.xml`, the list UniMap loads map books from. A map book is a
   `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and its entry is

@@ -30,7 +30,8 @@ what you did not check.
 | Disable HUDModLoader and deploy | `hudmodloader` is removed from `hudModList` and the other entries stay |
 | Uninstall HUDModLoader and deploy | `hudmodloader` is removed and stays gone |
 | Re-enable HUDModLoader and deploy | `hudmodloader` comes back once |
-| Text Chat and HUDModLoader enabled, no `chatmod.ini` | No file is created |
+| Text Chat and HUDModLoader enabled, no `chatmod.ini` | The file is created with `[hudModListSettings]` and `hudModList=hudmodloader` |
+| Text Chat and HUDModLoader enabled, no `Data/configuration/` either | The folder and the file are created the same way |
 | Hand-written line in `chatmod.ini` | Preserved, including a missing trailing newline or a BOM |
 | Install a UniMap map book mod (a TZMap Unibook) | A `<MapBook Book="N">UniMap_MapBooks\<file>.xml</MapBook><MapPages Book="N">N</MapPages>` line appears inside `<MapBooks>` in `Data/UniMapConfig.xml`, and the page count matches the book's `<Map Page="N">` elements |
 | Install a UniMap map book mod whose book file name contains `Pitt` | A `<MapBookPitt Book="N">UniMap_MapBooks\<file>.xml</MapBookPitt><MapPagesPitt Book="N">N</MapPagesPitt>` line appears inside `<MapBooksPitt>`, and no line for it is added to `<MapBooks>` |

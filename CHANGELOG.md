@@ -13,7 +13,9 @@ dump of commit subjects.
   (`[hudModListSettings]` `hudModList`) while both mods are enabled, which is what
   makes Text Chat load it. The value is appended to an existing list and never
   duplicated, and it is removed again when HUDModLoader is disabled or uninstalled.
-  The rest of the file, including line endings and a BOM, is left untouched.
+  Text Chat writes that file only on its first launch and Vortex runs nothing while
+  the game is open, so a missing file is created with just that setting. The rest of
+  an existing file, including line endings and a BOM, is left untouched.
 
 ### Changed
 
