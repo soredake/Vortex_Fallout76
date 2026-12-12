@@ -142,6 +142,45 @@ test('widgetNamesFromEntries leaves the HUD framework itself out', () => {
   ]), []);
 });
 
+test('widgetNamesFromEntries leaves Text Chat its own SWFs', () => {
+  // Text Chat is the mod that reads hudModList, so it is the host HUDModLoader plugs
+  // into, never one of its widgets. A line for its own SWF would make the loader load
+  // Text Chat as a child of itself.
+  assert.deepEqual(hud.widgetNamesFromEntries([
+    'interface/TextChat.swf',
+    'interface/TextChatMenu.swf',
+    'interface/HUDCondition.swf',
+  ]), ['HUDCondition']);
+});
+
+test('widgetNamesFromArchive ignores every archive Text Chat ships', () => {
+  // ChatMod.ba2 holds a HUDTools-looking SWF and the game's hudmenu replacement; none
+  // of it is a hudmodloader.ini line.
+  const archive = writeGnrlArchive(path.join(gamePath, 'ChatMod.ba2'), [
+    { path: 'interface/TextChat.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
+    { path: 'interface/hudmenu.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
+  ]);
+
+  assert.deepEqual(hud.widgetNamesFromArchive(archive), []);
+});
+
+test('an install of Text Chat records no HUD widgets', async () => {
+  const extractPath = path.join(gamePath, 'extract');
+  writeGnrlArchive(path.join(extractPath, 'ChatMod.ba2'), [
+    { path: 'interface/TextChat.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
+    { path: 'interface/hudmenu.swf', data: makeSwf({ classNames: HUDTOOLS_CLASSES }) },
+  ]);
+  const api = makeApi(installState());
+
+  const result = await installAndRegisterArchives(['ChatMod.ba2'], extractPath,
+    GAME_ID, undefined, undefined, false, 'C:/downloads/TextChat.7z', undefined, api);
+
+  const keys = result.instructions
+    .filter((instruction) => instruction.type === 'attribute')
+    .map((instruction) => instruction.key);
+  assert.deepEqual(keys, ['ba2archives']);
+});
+
 test('widgetNamesFromEntries excludes mapmenu, a game interface replacement', () => {
   assert.deepEqual(hud.widgetNamesFromEntries([
     'interface/mapmenu.swf',
@@ -152,6 +191,11 @@ test('widgetNamesFromEntries excludes mapmenu, a game interface replacement', ()
 test('hudWidgetsOf ignores mapmenu from an attribute saved by an older version', () => {
   assert.deepEqual(hud.hudWidgetsOf(modWithWidgets(['mapmenu', 'MapMenu.swf', 'HUDCondition'])),
     ['HUDCondition']);
+});
+
+test('hudWidgetsOf ignores Text Chat SWFs saved by an older version', () => {
+  assert.deepEqual(hud.hudWidgetsOf(modWithWidgets(
+    ['TextChat', 'TextChat.swf', 'TextChatMenu', 'HUDCondition'])), ['HUDCondition']);
 });
 
 test('widgetNamesFromEntries drops a widget listed twice', () => {
@@ -342,6 +386,20 @@ test('update removes a stale mapmenu line left by an older widget scan', async (
   const state = makeState({
     mods: { unimap: modWithWidgets(['mapmenu']) },
     modState: { unimap: { enabled: true } },
+  });
+
+  await hud.updateHudModLoaderIni(makeApi(state));
+
+  assert.equal(readIni(), 'ManualWidget\r\n');
+});
+
+test('update removes a stale TextChat line left by an older widget scan', async () => {
+  // An earlier version listed Text Chat's own SWF because it embeds the HUDTools
+  // classes, which makes HUDModLoader load the mod that is supposed to host it.
+  writeIni('TextChat.swf\r\nManualWidget\r\n');
+  const state = makeState({
+    mods: { textchat: modWithWidgets(['TextChat']) },
+    modState: { textchat: { enabled: true } },
   });
 
   await hud.updateHudModLoaderIni(makeApi(state));
