@@ -38,6 +38,10 @@ The upstream links are collected in [docs/links.md](links.md).
 - `lib/hudmodloader.js`: maintains `Data/hudmodloader.ini` from the `hudwidgets`
   attribute, which records HUD widgets shipped as `interface/*.swf` files loose or
   inside archives; the map-menu replacement `mapmenu.swf` is excluded.
+- `lib/chatmod.js`: keeps HUDModLoader in Text Chat's own
+  `Data/configuration/chatmod.ini` (`[hudModListSettings]` `hudModList`) while both
+  mods are enabled. The file belongs to Text Chat and is edited in place, never
+  created.
 - `lib/unimap.js`: maintains `Data/UniMapConfig.xml` from the `unimapbooks` attribute,
   which records UniMap map-book XML files and their page counts.
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`

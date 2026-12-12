@@ -12,6 +12,7 @@ const { testForArchives, installAndRegisterArchives } = require('./lib/installer
 const { keepIniFilesBeforeRemoval, forgetUsedIniFiles } = require('./lib/ini-rescue');
 const { updateArchiveList, getChangedProfile, ensureCustomINI } = require('./lib/custom-ini');
 const { updateHudModLoaderIni, captureHudLinesForRemoval } = require('./lib/hudmodloader');
+const { updateChatmodIni } = require('./lib/chatmod');
 const { updateUnimapConfig, captureUnimapEntriesForRemoval } = require('./lib/unimap');
 const { migrate200, migrateDllMods, migrateHudWidgets, migrateUnimapBooks } =
   require('./lib/migration');
@@ -62,15 +63,17 @@ function getActiveProfile(api) {
 /**
  * Refreshes everything this extension maintains for the game: the archive list in
  * the platform's custom INI, the HUDModLoader widget list in Data/hudmodloader.ini,
- * and the UniMap map book list in Data/UniMapConfig.xml.
+ * Text Chat's HUD loader list in Data/configuration/chatmod.ini, and the UniMap map
+ * book list in Data/UniMapConfig.xml.
  *
- * The three files are independent: a missing or unreadable custom INI does not stop
- * the other lists from being maintained.
+ * The files are independent: a missing or unreadable custom INI does not stop the
+ * other lists from being maintained.
  */
 function refreshManagedIniFiles(profile, api, { archiveList = true } = {}) {
   return Promise.all([
     archiveList ? updateArchiveList(profile, api) : undefined,
     updateHudModLoaderIni(api),
+    updateChatmodIni(api),
     updateUnimapConfig(api),
   ]);
 }

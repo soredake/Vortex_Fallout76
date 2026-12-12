@@ -38,6 +38,14 @@ platform's custom INI in sync with whatever is currently deployed.
   is maintained, and an entry is never duplicated, including against a hand-written
   line that keeps `.swf`. Disabling or uninstalling a mod removes its line, and lines
   that belong to no installed mod are left untouched.
+- **Text Chat support** — Text Chat (Nexus 151) takes over the HUDMenu, so every
+  other HUD mod has to load through HUDModLoader (Nexus 3144). While both mods are
+  enabled, HUDModLoader is listed in `[hudModListSettings]` `hudModList` in Text
+  Chat's `Data/configuration/chatmod.ini`, which is what makes Text Chat hand the HUD
+  to it. The value is added at the end of an existing list and never duplicated; the
+  rest of the file, its line endings, BOM and other settings are left byte-identical.
+  Disabling or uninstalling HUDModLoader takes the value out again. The file is Text
+  Chat's and is never created: until Text Chat has written it there is nothing to add.
 - **UniMap support** — a UniMap map book mod installed through Vortex is added to
   `Data/UniMapConfig.xml`, the list UniMap loads map books from. A map book is a
   `UniMap_MapBooks/*.xml` file shipped loose in the mod archive, and its entry is

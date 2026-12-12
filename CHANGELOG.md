@@ -7,6 +7,14 @@ dump of commit subjects.
 
 ## [Unreleased]
 
+### Added
+
+- HUDModLoader is now listed in Text Chat's `Data/configuration/chatmod.ini`
+  (`[hudModListSettings]` `hudModList`) while both mods are enabled, which is what
+  makes Text Chat load it. The value is appended to an existing list and never
+  duplicated, and it is removed again when HUDModLoader is disabled or uninstalled.
+  The rest of the file, including line endings and a BOM, is left untouched.
+
 ### Changed
 
 - `npm run release` now fast-forwards the branch to origin after publishing, so the

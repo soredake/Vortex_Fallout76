@@ -30,6 +30,10 @@ continues its role, rebuilt around Vortex's current extension API.
 - Adds HUD widget mods to `hudmodloader.ini` and UniMap map books to
   `UniMapConfig.xml` automatically, and removes their entries when the mod is
   disabled or uninstalled. Entries nobody owns are left alone.
+- Makes HUDModLoader actually load under Text Chat: while both are enabled,
+  `hudmodloader` is added to `hudModList` in Text Chat's `chatmod.ini`, at the end
+  of whatever is already there and never twice, and it is taken out again when
+  HUDModLoader is disabled or uninstalled. The rest of that file is left as it is.
 - Keeps your config files when a mod is updated: the `.ini` files and
   `UniMapConfig.xml` already in the game folder are not overwritten by an
   update, so your edits survive. Reinstalling the mod puts its own files back.
