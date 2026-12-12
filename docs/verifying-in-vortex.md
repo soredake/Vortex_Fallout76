@@ -20,6 +20,9 @@ what you did not check.
 | Install Auto Casual Team's HUDModLoader build | `AutoCasualTeam` is added even though the SWF does not embed `SharedHUDTools` |
 | Install a HUD mod that ships `interface/*.swf` loose in its archive | The same line is added, with no duplicate when HUDModLoader's ini already lists it |
 | Install UniMap and Sample Maps, including an old `mapmenu` line in the INI | `mapmenu` is removed and not re-added; other lines remain intact |
+| Install Text Chat (Nexus 151) | No Text Chat SWF appears in `hudmodloader.ini`, and a `TextChat` line an older version wrote is removed |
+| Install Text Chat with HUDModLoader deployed, then HUDModLoader with Text Chat deployed | Neither install is refused over `interface/hudmenu.swf`; the game's HUD menu still comes up |
+| Install a third mod that ships its own `interface/hudmenu.swf` | Refused: the error names the mod and the shared file |
 | Disable that HUD mod and deploy | The line is removed |
 | Re-enable it and deploy | The line comes back once |
 | Uninstall that HUD mod and deploy | The line is removed, and stays removed after the deployment restores HUDModLoader's ini |
