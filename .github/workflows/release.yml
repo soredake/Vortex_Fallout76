@@ -91,7 +91,7 @@ jobs:
       - name: Create Release
         # Pinned by commit, not by tag: a moving tag ref would change the published
         # workflow without a reviewable change to the release itself.
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           tag_name: ${{ steps.tags.outputs.release_tag }}
           name: ${{ steps.tags.outputs.release_tag }}
