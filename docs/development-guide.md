@@ -48,7 +48,8 @@ The upstream links are collected in [docs/links.md](links.md).
 - `lib/ini-rescue.js`: rescues a replaced mod's `.ini` files and `UniMapConfig.xml`
   before Vortex undeploys it.
 - `lib/custom-ini.js`: creates and maintains the platform custom INI, including
-  `sResourceArchive2List`, serialized writes and the one-time `.bak`.
+  `sResourceArchive2List`, archive-list shortening via hardlinks, serialized
+  writes and the one-time `.bak`.
 - `lib/mod-order.js`: reads `mod-order.txt` and moves its archives to the end of the list.
 - `lib/discovery.js`: game discovery and executable choice (Steam, Xbox, Bethesda.net).
 - `lib/settings.js`: settings reducer and the Mods-page toggles.

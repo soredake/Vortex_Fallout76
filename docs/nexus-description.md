@@ -4,7 +4,7 @@ This extension registers Fallout 76 in Vortex as a game Vortex can manage: it fi
 the installed game, installs mods into the right folder, and keeps the game's
 custom INI in sync with whatever is currently deployed.
 
-It is the successor of the earlier Fallout 76 extension by Pickysaurus and
+It is the successor of the earlier Fallout 76 extension by Netrve and
 continues its role, rebuilt around Vortex's current extension API.
 
 ## What it does
@@ -48,12 +48,17 @@ In Vortex's advanced mode you can also drop the archive onto the Extensions tab.
 
 ## Settings
 
-The extension adds two options to Vortex's Mods settings page while Fallout 76 is
+The extension adds three options to Vortex's Mods settings page while Fallout 76 is
 the active game:
 
 - **Remove disabled mod archives from INI** (on by default) - only archives from
   enabled mods stay in `sResourceArchive2List`. Turn it off if you maintain that
   list by hand.
+- **Shorten `sResourceArchive2List` when it is too long** (on by default) - the
+  game ignores everything past 255 characters in that list. When it is longer,
+  Vortex gives each archive a very short hardlink (like `0.ba2`, `1.ba2`…) and lists the
+  short names instead, so every mod, including HUDModLoader-based ones, still
+  loads. Original files are never touched.
 - **Keep config changes when a mod is updated** (on by default) - an update
   leaves the `.ini` files and `UniMapConfig.xml` you already have in place. Turn
   it off to take the mod's own versions on every update.
@@ -63,8 +68,9 @@ the active game:
 Fallout 76 gives priority to the last archive in `sResourceArchive2List`. A
 plain-text file next to the INI,
 `Documents\My Games\Fallout 76\mod-order.txt`, lists archives that must come last,
-in order. It is created on first run with `HUDModLoader.ba2` and `ChatMod.ba2` as
-its entries and is only read, never rewritten, so your edits survive updates.
+in order. The extension creates it with recommended entries. Existing order files
+receive missing recommended entries once; their existing lines and order are
+preserved, and subsequent edits are not restored.
 
 ## Requirements
 

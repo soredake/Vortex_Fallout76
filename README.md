@@ -4,6 +4,9 @@ An extension for [Vortex](https://www.nexusmods.com/about/vortex/) that register
 Fallout 76 as a manageable game, installs its mods into `Data`, and keeps the
 platform's custom INI in sync with whatever is currently deployed.
 
+It succeeds the earlier Fallout 76 extension by Netrve, rebuilt around Vortex's
+current extension API.
+
 ## What it does
 
 - **Game discovery** — finds Fallout 76 through Steam, the Xbox app (`Project76_GamePass.exe`),
@@ -96,7 +99,7 @@ Extract the archive to `%appdata%\Vortex\plugins\game-fallout76`.
 
 ## Settings
 
-The extension adds two options to Vortex's **Mods** settings page, visible while
+The extension adds three options to Vortex's **Mods** settings page, visible while
 Fallout 76 is the active game:
 
 **Remove disabled mod archives from INI** (on by default)
@@ -107,6 +110,20 @@ Fallout 76 is the active game:
 | Disabled | Archives from enabled mods are added, archives from disabled mods are removed, and any other entry in the file is preserved. |
 
 If you maintain `sResourceArchive2List` by hand alongside mods, turn this off.
+
+**Shorten `sResourceArchive2List` when it is too long** (on by default)
+
+The game stops reading `sResourceArchive2List` after 255 characters, so archives
+listed past that point never load. That is what breaks mods that need
+`HUDModLoader.ba2` once enough other archives are installed.
+
+| State | Effect on `sResourceArchive2List` |
+| --- | --- |
+| Enabled | When the list is longer than 255 characters, every archive gets a hardlink with a very short name (`0.ba2`, `1.ba2`, … `z.ba2`, `10.ba2`, …) in `Data`, and the INI lists the short names. Nothing is deleted, the original `.ba2` files stay where they are, and the mapping is kept in `Data/vortex_archive_links.json` so later deployments reuse the same names. If even short names exceed 255 characters, Vortex warns you. |
+| Disabled | The list is written with full archive names and may be truncated by the game. Vortex warns you when it is over the limit. |
+
+Short links are removed again when their archive leaves the list (mod disabled or
+uninstalled). Turn this off if you prefer to manage the length yourself.
 
 **Keep config changes when a mod is updated** (on by default)
 
@@ -144,12 +161,8 @@ so the extension keeps a plain-text order file next to the INI:
 %USERPROFILE%\Documents\My Games\Fallout 76\mod-order.txt
 ```
 
-It is created on first run with these entries:
-
-```
-HUDModLoader.ba2
-ChatMod.ba2
-```
+The extension creates this file on first run with recommended archive-order entries.
+The current recommendations are listed in the file itself.
 
 - Archives named in the file are moved to the **end** of the list, in the order the
   file lists them, so the last line ends up last. Everything else keeps the
@@ -159,7 +172,9 @@ ChatMod.ba2
 - [HUDModLoader](https://www.nexusmods.com/fallout76/mods/3144) has to be last; with
   the text chat mod, `ChatMod.ba2` has to be last instead — which is why it is the
   final line. Delete a line to drop that override.
-- The file is only read, never rewritten, so your edits survive updates.
+- The extension adds missing recommended entries to existing order files once. It
+  keeps existing lines and their order; after that, you can remove or rearrange entries
+  without them being restored on later starts.
 
 ## Troubleshooting
 

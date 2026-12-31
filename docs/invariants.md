@@ -97,6 +97,18 @@ The `.bak` is taken once, before the first rewrite. The file commonly holds the 
 graphics, language and control tweaks, so a parser surprise should cost a restore rather
 than their settings.
 
+`sResourceArchive2List` is truncated by the game at 255 characters, so entries after
+that point silently do not load — enough installed archives push `HUDModLoader.ba2`
+and `ChatMod.ba2` out even though the INI lists them. Shortening replaces each entry
+with a hardlink named `0.ba2`, `1.ba2` … `z.ba2`, `10.ba2` … in the same `Data`
+folder; the originals stay where they are and the mapping in
+`Data/vortex_archive_links.json` keeps the names stable across deployments, so
+disabling one mod does not renumber the rest. If a mod's archive already uses a
+short name, or if a candidate name is already taken by a real file on disk (with
+`nlink === 1`), it is preserved and skipped so real files are never overwritten.
+Links whose original has left the list are removed, and a link is only ever
+created in `Data`, next to its original, because a hardlink cannot cross a volume.
+
 ## DLL mods deploy into the game folder
 
 Fallout 76 loads a DLL proxy from the folder that contains `Fallout76.exe`; a copy under

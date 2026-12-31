@@ -13,6 +13,12 @@ what you did not check.
 | Enable a `.ba2` mod | Its archives appear in `sResourceArchive2List` |
 | Disable it, toggle on | Its archives are removed |
 | Disable it, toggle off | Its archives are removed, every other entry survives |
+| Shorten on, a long list is built | `sResourceArchive2List` is written with short names (`0.ba2`, `1.ba2`, …) and every original is still a hardlink in `Data`; no `__vx_*` files exist; `Data/vortex_archive_links.json` lists every original to its short name |
+| Shorten on, a mod deployed with `0.ba2` | The real `0.ba2` is kept as a mod archive (not overwritten), and other archives still get short names |
+| Shorten on, a real `0.ba2` file on disk not belonging to any mod | The real `0.ba2` is left untouched and the mod archive keeps its full name |
+| Shortening off, a long list | The list keeps full names and a warning is shown |
+| Disable shortening after the list was shortened | Stale `__vx_*`/short links are removed and the mapping file is deleted; the list is left as-is and warns if still too long |
+| Disable every mod | All short links and the mapping file are removed when the list goes back to full names |
 | Hand-written entry in the list | Preserved with the toggle off, removed with the toggle on |
 | HUDModLoader and Text Chat installed | List ends with `HUDModLoader.ba2,ChatMod.ba2`, in that order |
 | Install a HUD mod (e.g. BuffsMeter) | Its widget name (without `.swf`) appears in `Data/hudmodloader.ini` |
@@ -46,6 +52,7 @@ what you did not check.
 | Update from 2.5.0 with a map book mod installed | Its books are listed on the first start after updating |
 | Hand-written entry in `<MapBooks>` | Preserved, including a missing trailing newline or a BOM |
 | A map book the extension cannot read the page count of | No entry is written for it, and the log says which file it was |
+| Existing customized `mod-order.txt` without the migration marker | Missing recommended entries are added before HUDModLoader or ChatMod; existing lines and order are preserved. Remove an added line and restart: it stays removed |
 | `mod-order.txt` names only HUDModLoader | `HUDModLoader.ba2` is the last entry |
 | Deploy without a profile change | List still matches the enabled mods |
 | Switch to another profile without deploying | List matches the newly active profile |

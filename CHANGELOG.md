@@ -5,6 +5,30 @@ Changes that matter to people using this extension, newest first. Versions match
 released version verbatim, so entries are written for users rather than as a
 dump of commit subjects.
 
+## [Unreleased]
+
+### Changed
+
+- `mod-order.txt` includes the recommended Pip-Boy archive order and CampSwapLock
+  before BuffsMeter. Existing files receive missing entries once, preserving their
+  existing lines and order.
+
+### Added
+
+- The archive list is now automatically shortened when it exceeds 255 characters.
+  The game stops reading `sResourceArchive2List` after 255 characters, so archives
+  listed past that point never loaded; with enough mods installed this silently
+  broke mods that need `HUDModLoader.ba2` or `ChatMod.ba2`. When the list is too
+  long, Vortex now hardlinks each archive to a very short name (`0.ba2`, `1.ba2`…) in the
+  same `Data` folder and writes the short names to the INI, so every archive stays
+  loaded. Original files are untouched, the mapping is kept in
+  `Data/vortex_archive_links.json`, and links are removed again when their archive
+  leaves the list. If an existing mod archive already uses a short name, or if a
+  candidate name is already taken by a real file on disk, it is preserved and
+  never overwritten. A new setting, "Shorten sResourceArchive2List when it is too
+  long", controls it and is on by default; a warning names the problem when even
+  short names are not enough or when shortening is turned off.
+
 ## [2.7.0] - 2026-12-12
 
 ### Added

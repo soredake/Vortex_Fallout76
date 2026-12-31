@@ -70,6 +70,8 @@ function createStubModules() {
         renameAsync: (source, target) => nodeFsPromises.rename(source, target),
         removeAsync: (target) => nodeFsPromises.rm(target, { force: true }),
         readdirAsync: (target, options) => nodeFsPromises.readdir(target, options),
+        linkAsync: (source, target) => nodeFsPromises.link(source, target),
+        lstatAsync: (target) => nodeFsPromises.lstat(target),
       },
       util: {
         getSafe,

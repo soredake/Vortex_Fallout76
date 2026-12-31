@@ -11,6 +11,7 @@ const {
   settingsReducer,
   SET_REMOVE_DISABLED_ARCHIVES,
   SET_KEEP_INI_ON_UPDATE,
+  SET_SHORTEN_ARCHIVES,
   SET_UNIMAP_PRUNED,
 } = require(path.join(__dirname, '..', 'lib', 'settings.js'));
 test.after(() => stub.restore());
@@ -19,6 +20,7 @@ test('both toggles default to on and nothing is pruned yet', () => {
   assert.deepEqual(settingsReducer.defaults, {
     removeDisabledArchives: true,
     keepIniOnUpdate: true,
+    shortenArchiveList: true,
     hudModLoaderPrunedLines: [],
     unimapPrunedBooks: [],
   });

@@ -100,6 +100,8 @@ const {
   computeArchiveList,
   getBA2Mods,
   updateArchiveList,
+  shortenArchiveList,
+  cleanupArchiveLinks,
   getChangedProfile,
 } = require(path.join(__dirname, '..', 'lib', 'custom-ini.js'));
 
@@ -135,6 +137,20 @@ function gamePassIniPath() {
 
 function orderPath() {
   return path.join(tempRoot, 'My Games', 'Fallout 76', 'mod-order.txt');
+}
+
+// The game folder the stub's discovered path points at, where short links would be
+// created next to the archives.
+// The game folder the stub's discovered path points at, where short links would be
+// created next to the archives.
+function gamePathFor(...archives) {
+  const game = path.join(tempRoot, 'Games', 'Fallout76');
+  nodeFs.mkdirSync(path.join(game, 'Data'), { recursive: true });
+  for (const archive of archives) {
+    // Archives live in Data/ in a real install; shortening links them there.
+    nodeFs.writeFileSync(path.join(game, 'Data', archive), 'archive');
+  }
+  return game;
 }
 
 // The stub has to speak the real format, not JSON: the module creates the INI as
@@ -257,7 +273,12 @@ const hudProfile = {
   modState: { a: { enabled: true }, hud: { enabled: true }, chat: { enabled: true } },
 };
 
-function makeApi({ removeDisabled = true, gamePath = 'C:/Games/Fallout76' } = {}) {
+function makeApi({
+  removeDisabled = true,
+  shortenArchives = true,
+  mods = MODS,
+  gamePath = 'C:/Games/Fallout76',
+} = {}) {
   const notifications = [];
   return {
     notifications,
@@ -265,10 +286,10 @@ function makeApi({ removeDisabled = true, gamePath = 'C:/Games/Fallout76' } = {}
       store: {
         getState: () => ({
           settings: {
-            fallout76: { removeDisabledArchives: removeDisabled },
+            fallout76: { removeDisabledArchives: removeDisabled, shortenArchiveList: shortenArchives },
             gameMode: { discovered: { fallout76: { path: gamePath } } },
           },
-          persistent: { mods: { fallout76: MODS } },
+          persistent: { mods: { fallout76: mods } },
         }),
       },
       sendNotification: (notification) => notifications.push(notification),
@@ -630,4 +651,286 @@ test('getChangedProfile ignores profiles of other games', () => {
   const current = { skyr: { id: 'skyr', gameId: 'skyrim', modState: {} } };
 
   assert.equal(getChangedProfile({}, current, 'fallout76'), undefined);
+});
+
+// Builds a profile, mod records and a game folder for a list of archives, so the
+// shortening paths can be exercised with real files. Returns the api plus the
+// profile and game folder it used.
+function apiForArchives(archives, options = {}) {
+  const game = gamePathFor(...archives);
+  const mods = {};
+  const modState = {};
+  archives.forEach((name, index) => {
+    const modId = `mod${index}`;
+    mods[modId] = { id: modId, attributes: { ba2archives: [name] } };
+    modState[modId] = { enabled: true };
+  });
+  const { api, notifications } = makeApi({ ...options, mods });
+  return {
+    game,
+    mods,
+    modState,
+    profile: { gameId: 'fallout76', modState },
+    api: {
+      store: { getState: () => api.store.getState() },
+      sendNotification: (notification) => notifications.push(notification),
+    },
+    notifications,
+  };
+}
+
+test('a short archive list is left alone, even when shortening is on', async () => {
+  const { api, notifications, game, profile } = apiForArchives(['A.ba2', 'A2.ba2']);
+  seedDefaultIni();
+
+  await updateArchiveList(profile, api);
+
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+  assert.equal(notifications.length, 0, 'no warning for a list that fits');
+  assert.deepEqual(nodeFs.readdirSync(game).filter((name) => name.endsWith('.ba2')), [],
+    'no short links are created');
+  assert.equal(nodeFs.existsSync(path.join(game, 'vortex_archive_links.json')), false);
+});
+
+test('a list longer than 255 characters is shortened, and the links stay for cleanup', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const { api, notifications, profile } = apiForArchives(archives, { gamePath: game });
+  seedDefaultIni();
+
+  await updateArchiveList(profile, api);
+
+  const list = readIni().data.Archive.sResourceArchive2List;
+  assert.ok(list.length <= 255, 'the list must fit');
+  assert.deepEqual(list.split(',').slice(0, 3), ['0.ba2', '1.ba2', '2.ba2'],
+    'the shortest names are used');
+
+  const mapping = JSON.parse(nodeFs.readFileSync(path.join(game, 'Data', 'vortex_archive_links.json'), 'utf8'));
+  assert.equal(Object.keys(mapping).length, archives.length);
+  for (const original of archives) {
+    const short = mapping[original];
+    assert.ok(short, 'a link exists for ' + original);
+    const originalStat = nodeFs.statSync(path.join(game, 'Data', original));
+    const shortStat = nodeFs.statSync(path.join(game, 'Data', short));
+    assert.equal(originalStat.ino, shortStat.ino, short + ' must be a hardlink to ' + original);
+    assert.equal(shortStat.nlink, 2, short + ' must have one extra link');
+  }
+
+  const listed = new Set(list.split(','));
+  for (const short of Object.values(mapping)) assert.ok(listed.has(short), short + ' is listed');
+  assert.equal(notifications.length, 0, 'no warning while the list fits');
+});
+
+
+test('cleanupArchiveLinks removes links whose short name is no longer listed', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const longList = archives.join(',');
+  await shortenArchiveList(game, longList);
+
+  const mapping = JSON.parse(nodeFs.readFileSync(path.join(game, 'Data', 'vortex_archive_links.json'), 'utf8'));
+  assert.equal(Object.keys(mapping).length, archives.length);
+
+  // Drop the last two mods and rebuild the INI the way the app would: with
+  // short names again, since those 18 archives are still over the limit.
+  const remaining = archives.slice(0, 18);
+  const remainingShort = await shortenArchiveList(game, remaining.join(','));
+  await cleanupArchiveLinks(game, remainingShort);
+
+  const cleaned = JSON.parse(nodeFs.readFileSync(path.join(game, 'Data', 'vortex_archive_links.json'), 'utf8'));
+  assert.equal(Object.keys(cleaned).length, remaining.length);
+  for (const original of remaining) assert.ok(cleaned[original], 'kept: ' + original);
+  for (const original of archives.slice(18)) assert.ok(!cleaned[original], 'removed: ' + original);
+  assert.ok(!nodeFs.existsSync(path.join(game, 'Data', 'i.ba2')), 'link for dropped mod removed');
+  assert.ok(!nodeFs.existsSync(path.join(game, 'Data', 'j.ba2')), 'second dropped link removed');
+  assert.ok(nodeFs.existsSync(path.join(game, 'Data', 'h.ba2')), 'kept link stays');
+  assert.ok(nodeFs.existsSync(path.join(game, 'Data', '0.ba2')), 'first kept link stays');
+});
+
+test('cleanupArchiveLinks keeps links when every short name is still listed', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const longList = archives.join(',');
+  await shortenArchiveList(game, longList);
+
+  const mapping = JSON.parse(nodeFs.readFileSync(path.join(game, 'Data', 'vortex_archive_links.json'), 'utf8'));
+  const shortened = await shortenArchiveList(game, longList);
+  assert.equal(shortened, longList.split(',').map((name) => mapping[name] || name).join(','));
+  assert.ok(Object.values(mapping).every((short) => shortened.includes(short)), 'all short names listed');
+
+  await cleanupArchiveLinks(game, shortened);
+
+  const cleaned = JSON.parse(nodeFs.readFileSync(path.join(game, 'Data', 'vortex_archive_links.json'), 'utf8'));
+  assert.equal(Object.keys(cleaned).length, archives.length);
+});
+
+test('cleanupArchiveLinks drops every link when the list is back to the original names', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const longList = archives.join(',');
+  await shortenArchiveList(game, longList);
+
+  // Simulate the user disabling every mod and rebuilding: the INI holds the
+  // original names again, so all short links are stale.
+  await cleanupArchiveLinks(game, archives.join(','));
+
+  assert.ok(!nodeFs.existsSync(path.join(game, 'Data', 'vortex_archive_links.json')),
+    'mapping file removed when nothing is left');
+  const left = nodeFs.readdirSync(path.join(game, 'Data'));
+  assert.deepEqual(left.filter((name) => !archives.includes(name)), [],
+    'no short links left');
+});
+
+test('a list that still exceeds 255 characters after shortening warns the user', async () => {
+  const archives = Array.from({ length: 100 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}.ba2`);
+  const { api, notifications, profile } = apiForArchives(archives);
+  seedDefaultIni();
+
+  await updateArchiveList(profile, api);
+
+  const list = readIni().data.Archive.sResourceArchive2List;
+  assert.ok(list.length > 255, 'the list is still too long after shortening');
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].id, 'fallout76-archive-list-too-long');
+  assert.match(notifications[0].message, /exceeds 255 characters/);
+});
+
+test('with shortening off, an over-long list is left alone and the user is told', async () => {
+  const archives = Array.from({ length: 100 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}.ba2`);
+  const { api, notifications, profile } = apiForArchives(archives, { shortenArchives: false });
+  seedDefaultIni();
+
+  await updateArchiveList(profile, api);
+
+  // The list is sorted by name (mod-order.txt is absent in this test), so compare
+  // the set of archives rather than their order.
+  const list = readIni().data.Archive.sResourceArchive2List;
+  assert.deepEqual(list.split(',').sort(), archives.slice().sort());
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].id, 'fallout76-archive-list-shortening-disabled');
+  assert.match(notifications[0].message, /Enable "Shorten sResourceArchive2List/);
+});
+
+test('with shortening off and a short list, no warning is sent', async () => {
+  const { api, notifications, profile } = apiForArchives(['A.ba2', 'A2.ba2'], { shortenArchives: false });
+  seedDefaultIni();
+
+  await updateArchiveList(profile, api);
+
+  assert.equal(notifications.length, 0);
+  assert.equal(readIni().data.Archive.sResourceArchive2List, 'A.ba2,A2.ba2');
+});
+
+
+test('shortening off removes links an earlier shortened run left behind', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `VeryLongArchiveNameForTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const { api, notifications, profile } = apiForArchives(archives, { shortenArchives: false, gamePath: game });
+  seedDefaultIni();
+  // Simulate the state the extension left while shortening was on: links in Data
+  // and a mapping file, while the INI now holds the original names.
+  await shortenArchiveList(game, archives.join(','));
+
+  await updateArchiveList(profile, api);
+
+  assert.equal(readIni().data.Archive.sResourceArchive2List, archives.slice().sort().join(','));
+  assert.deepEqual(nodeFs.readdirSync(path.join(game, 'Data'))
+    .filter((name) => !archives.includes(name)), [],
+    'stale short links are removed');
+  assert.ok(!nodeFs.existsSync(path.join(game, 'Data', 'vortex_archive_links.json')),
+    'mapping file is removed');
+
+  const list = readIni().data.Archive.sResourceArchive2List;
+  assert.ok(list.length > 255);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].id, 'fallout76-archive-list-shortening-disabled');
+});
+
+// Direct test of shortenArchiveList: given an over-long list, it must return
+// short names and create hardlinks in Data/.
+test('shortenArchiveList skips a short name that is already a real file', async () => {
+  const archives = Array.from({ length: 10 }, (_, index) =>
+    `ArchiveNameThatIsQuiteLongForThisTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  // A mod already deployed a real file called '0.ba2' (same as our first short name).
+  nodeFs.writeFileSync(path.join(game, 'Data', '0.ba2'), 'real mod content');
+  const longList = archives.join(',');
+  assert.ok(longList.length > 255, 'fixture is over 255');
+
+  const short = await shortenArchiveList(game, longList);
+
+  assert.ok(short.length <= 255, 'shortened list fits');
+  // '0.ba2' was skipped, so first short name used is '1.ba2'
+  assert.ok(short.includes('1.ba2'), 'next free short name is used');
+  assert.ok(!short.split(',').includes('0.ba2'), 'taken name is not used');
+  // The real 0.ba2 is untouched.
+  assert.equal(nodeFs.readFileSync(path.join(game, 'Data', '0.ba2'), 'utf8'), 'real mod content');
+});
+
+test('shortenArchiveList shortens a long list and creates hardlinks', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `ArchiveNameThatIsQuiteLongForThisTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const longList = archives.join(',');
+  assert.ok(longList.length > 255, 'fixture is over 255');
+
+  const short = await shortenArchiveList(game, longList);
+
+  assert.ok(short.length <= 255, 'shortened list fits');
+  assert.ok(short.includes('0.ba2'), 'uses short names');
+});
+
+test('shortenArchiveList gives a real mod archive its own short name if it collides', async () => {
+  // A mod already deployed with archive '0.ba2' (same as our first short name).
+  // It's an enabled mod, so it's in the entries we want to shorten.
+  // Need list >255 chars: '0.ba2' (5) + comma (1) + longName + '.ba2'
+  // So longName needs to be >249 chars. Use 250.
+  const longName = 'A'.repeat(250) + '.ba2';
+  const archives = ['0.ba2', longName];
+  const game = gamePathFor(...archives);
+  // '0.ba2' is the mod's real archive.
+  nodeFs.writeFileSync(path.join(game, 'Data', '0.ba2'), 'mod archive');
+  const longList = archives.join(',');
+  assert.ok(longList.length > 255, 'fixture is over 255');
+
+  const short = await shortenArchiveList(game, longList);
+
+  assert.ok(short.length <= 255, 'shortened list fits');
+  // The real '0.ba2' is NOT our hardlink - it's a mod archive. We should not try to
+  // create a hardlink from 0.ba2 to 0.ba2. It stays as '0.ba2' in the list.
+  // The long archive gets a short name like '1.ba2'.
+  assert.ok(short.split(',').includes('0.ba2'), 'real short-named archive keeps its name');
+  assert.ok(short.split(',').some(s => s !== '0.ba2' && s.endsWith('.ba2')), 'long archive gets short name');
+  // The real 0.ba2 file is untouched.
+  assert.equal(nodeFs.readFileSync(path.join(game, 'Data', '0.ba2'), 'utf8'), 'mod archive');
+});
+
+test('shortenArchiveList shortens a long list and creates hardlinks', async () => {
+  const archives = Array.from({ length: 20 }, (_, index) =>
+    `ArchiveNameThatIsQuiteLongForThisTest${index}_AndStillLong.ba2`);
+  const game = gamePathFor(...archives);
+  const longList = archives.join(',');
+  assert.ok(longList.length > 255, 'fixture is over 255');
+
+  const short = await shortenArchiveList(game, longList);
+
+  assert.ok(short.length <= 255, 'shortened list fits');
+  assert.ok(short.includes('0.ba2'), 'uses short names');
+  const mapping = JSON.parse(nodeFs.readFileSync(path.join(game, 'Data', 'vortex_archive_links.json'), 'utf8'));
+  assert.equal(Object.keys(mapping).length, archives.length);
+  for (const original of archives) {
+    const shortName = mapping[original];
+    assert.ok(shortName, 'mapped: ' + original);
+    const originalStat = nodeFs.statSync(path.join(game, 'Data', original));
+    const shortStat = nodeFs.statSync(path.join(game, 'Data', shortName));
+    assert.equal(originalStat.ino, shortStat.ino, shortName + ' is a hardlink to ' + original);
+    assert.equal(shortStat.nlink, 2, shortName + ' has one extra link');
+  }
 });
