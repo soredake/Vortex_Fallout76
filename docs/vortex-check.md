@@ -5,5 +5,5 @@ Written by `npm run record:vortex` after the matrix in
 for a commit that is still in the history, and no change to `lib/` or `index.js`
 after it.
 
-- Commit: f20819c9c154cbb436ebe53767d6e2590f055b60
-- Date: 2026-12-12
+- Commit: 0d30df63414c67d1be319b445081b3cb59b2802e
+- Date: 2026-12-31
