@@ -116,6 +116,11 @@ test('markdownToNexusBbcode joins wrapped lines into one list item or paragraph'
   assert.equal(bb, '[list]\n[*] First line continues here [b]bold span[/b]\n[*] Second\n[/list]\nPlain line.');
 });
 
+test('markdownToNexusBbcode restores inline code nested inside bold text', () => {
+  const bb = markdownToNexusBbcode('- **Shorten `sResourceArchive2List` when it is too long**');
+  assert.equal(bb, '[list]\n[*] [b]Shorten [font=Courier New]sResourceArchive2List[/font] when it is too long[/b]\n[/list]');
+});
+
 test('markdownToNexusBbcode escapes bbcode brackets in text', () => {
   const bb = markdownToNexusBbcode('Hello [b]world[/b]');
   assert.equal(bb.includes('[b]world[/b]'), false);

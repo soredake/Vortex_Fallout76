@@ -81,7 +81,8 @@ function convertInlineMarkdown(text) {
   const tokens = [];
   const tok = (replacement) => {
     const token = `@@BB${tokens.length}@@`;
-    tokens.push(replacement);
+    // Earlier tokens can be nested inside later markup (for example, code in bold).
+    tokens.push(replacement.replace(/@@BB(\d+)@@/g, (match, i) => tokens[Number(i)] ?? match));
     return token;
   };
 
