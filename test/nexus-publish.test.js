@@ -11,6 +11,7 @@ const {
   normalizeBaseUrl,
   renderReleaseContent,
   putUpload,
+  publish,
 } = require('../scripts/nexus-publish');
 
 const fs = require('node:fs');
@@ -50,6 +51,38 @@ const CHANGELOG = normalize(`
 const { test } = require('node:test');
 const assert = require('node:assert');
 
+test('publish gives the uploaded file a stable title and empty description', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-publish-'));
+  const archivePath = path.join(dir, 'extension.zip');
+  const changelogPath = path.join(dir, 'CHANGELOG.md');
+  fs.writeFileSync(archivePath, 'archive');
+  fs.writeFileSync(changelogPath, CHANGELOG);
+  const originalFetch = global.fetch;
+  let payload;
+  global.fetch = async (url, options = {}) => {
+    const route = String(url);
+    let data = {};
+    if (route.includes('/games/')) data = { id: 'mod' };
+    else if (route.endsWith('/versions') && !options.method) data = { versions: [] };
+    else if (route.endsWith('/uploads') && options.method === 'POST') data = { id: 'upload', presigned_url: 'https://storage.example/upload' };
+    else if (route.endsWith('/uploads/upload') && !options.method) data = { state: 'available' };
+    else if (route.endsWith('/versions') && options.method === 'POST') {
+      payload = JSON.parse(options.body);
+      data = { version: { id: 'new-version' } };
+    }
+    return { ok: true, status: 200, async text() { return JSON.stringify({ data }); } };
+  };
+  try {
+    await publish({ apiKey: 'test', gameDomain: 'fallout76', modId: '1', fileId: 'file', version: '2.6.1', archivePath, changelogPath, skipDescription: true, skipStickyPost: true, dryRun: false });
+    assert.equal(payload.name, 'Fallout 76 extension');
+    assert.equal(payload.description, '');
+    assert.equal(payload.version, '2.6.1');
+  } finally {
+    global.fetch = originalFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('extractChangelogSection returns released section body', () => {
   const section = extractChangelogSection(CHANGELOG, '2.6.1');
   assert.match(section, /### Added/);
@@ -73,9 +106,14 @@ test('markdownToNexusBbcode converts common markdown conservatively', () => {
   assert.doesNotMatch(bb, /\*\*/);
 });
 
+test('markdownToNexusBbcode avoids extra blank lines around headings and lists', () => {
+  const markdown = '# Title\n\nFirst paragraph.\n\nSecond paragraph.\n\n## Added\n\n- One\n- Two\n\n## Fixed\n\n1. Three\n\nClosing paragraph.';
+  assert.equal(markdownToNexusBbcode(markdown), '[heading]Title[/heading]\nFirst paragraph.\n\nSecond paragraph.\n[heading]Added[/heading]\n[list]\n[*] One\n[*] Two\n[/list]\n[heading]Fixed[/heading]\n[list=1]\n[*] Three\n[/list]\nClosing paragraph.');
+});
+
 test('markdownToNexusBbcode joins wrapped lines into one list item or paragraph', () => {
   const bb = markdownToNexusBbcode('- First line\n  continues here **bold\n  span**\n- Second\n\nPlain\nline.');
-  assert.equal(bb, '[list]\n[*] First line continues here [b]bold span[/b]\n[*] Second\n[/list]\n\nPlain line.');
+  assert.equal(bb, '[list]\n[*] First line continues here [b]bold span[/b]\n[*] Second\n[/list]\nPlain line.');
 });
 
 test('markdownToNexusBbcode escapes bbcode brackets in text', () => {

@@ -170,8 +170,12 @@ function markdownToNexusBbcode(markdown) {
   }
   closeList();
   flushParagraph();
-  // collapse excessive blank lines
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Nexus renders headings and lists as blocks, so Markdown's separating blank
+  // lines add unnecessary vertical space around them. Keep paragraph breaks.
+  const isBlock = (line) => /^\[heading\]/.test(line) || /^\[\/?list(?:=1)?\]/.test(line);
+  return out.filter((line, index) => line !== '' ||
+    (!isBlock(out[index - 1] || '') && !isBlock(out[index + 1] || '')))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function renderTemplate(template, values) {
@@ -580,7 +584,7 @@ async function publish(opts = {}) {
   }
 
   const filename = path.basename(archivePath);
-  const name = `Vortex Fallout 76 ${version}`;
+  const name = 'Fallout 76 extension';
   validateName(name);
   const md5HexValue = md5Hex(buffer);
   const md5Base64Value = md5Base64(buffer);
@@ -608,7 +612,7 @@ async function publish(opts = {}) {
     name,
     version,
     file_category: 'main',
-    description: `Vortex Fallout 76 ${version}`.slice(0, 255),
+    description: '',
     primary_mod_manager_download: true,
     allow_mod_manager_download: true,
     show_requirements_pop_up: false,
