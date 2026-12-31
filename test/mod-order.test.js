@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 
 const { install } = require('./helpers/vortex-stub');
 
@@ -12,9 +14,58 @@ const {
   parseModOrder,
   applyArchiveOrder,
   matchesArchiveName,
+  ensureModOrderFile,
 } = require(path.join(__dirname, '..', 'lib', 'mod-order.js'));
 
 test.after(() => stub.restore());
+
+test('migrates an existing custom order once, preserving edits and line endings', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fo76-order-'));
+  const dir = path.join(root, 'My Games', 'Fallout 76');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'mod-order.txt');
+  const previous = stub.modules['vortex-api'].util.getVortexPath;
+  stub.modules['vortex-api'].util.getVortexPath = () => root;
+  try {
+    fs.writeFileSync(file, '\ufeff# custom\r\nMyMod.ba2\r\nHUDModLoader.ba2\r\nChatMod.ba2\r\n');
+    await ensureModOrderFile();
+    const migrated = fs.readFileSync(file, 'utf8');
+    assert.ok(migrated.startsWith('\ufeff# custom\r\nMyMod.ba2\r\n'));
+    assert.deepEqual(parseModOrder(migrated.replace(/^\ufeff/, '')), [
+      'MyMod.ba2', 'BetterInventory-UO.ba2', 'InventOmaticPipboy-UO.ba2',
+      'ImprovedPipboyStats.ba2', 'CampSwapLock.ba2', 'BuffsMeter.ba2',
+      'HUDModLoader.ba2', 'ChatMod.ba2',
+    ]);
+    const edited = migrated.replace('BuffsMeter.ba2\r\n', '');
+    fs.writeFileSync(file, edited);
+    await ensureModOrderFile();
+    assert.equal(fs.readFileSync(file, 'utf8'), edited);
+  } finally {
+    stub.modules['vortex-api'].util.getVortexPath = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('migration preserves existing entries without duplicating them or normalizing mixed newlines', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fo76-order-'));
+  const dir = path.join(root, 'My Games', 'Fallout 76');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'mod-order.txt');
+  const previous = stub.modules['vortex-api'].util.getVortexPath;
+  stub.modules['vortex-api'].util.getVortexPath = () => root;
+  try {
+    fs.writeFileSync(file, '# custom\r\nbetterinventory-uo.BA2\nOther.ba2\rHUDModLoader.ba2');
+    await ensureModOrderFile();
+    const migrated = fs.readFileSync(file, 'utf8');
+    assert.ok(migrated.startsWith('# custom\r\nbetterinventory-uo.BA2\nOther.ba2\r'));
+    const entries = parseModOrder(migrated);
+    assert.equal(entries.filter((name) => name.toLowerCase() === 'betterinventory-uo.ba2').length, 1);
+    assert.ok(entries.indexOf('BuffsMeter.ba2') < entries.indexOf('HUDModLoader.ba2'));
+  } finally {
+    stub.modules['vortex-api'].util.getVortexPath = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('parseModOrder keeps the order and ignores blanks and comments', () => {
   const text = [
@@ -52,7 +103,15 @@ test('mod-order names match case-insensitively, with or without separators', () 
 test('the shipped order file ends with ChatMod after HUDModLoader', () => {
   // Text Chat asks for ChatMod.ba2 to be last, HUDModLoader to be last otherwise
   // (nexusmods.com/fallout76/mods/3144), so this order is the point of the file.
-  assert.deepEqual(parseModOrder(DEFAULT_MOD_ORDER), ['HUDModLoader.ba2', 'ChatMod.ba2']);
+  assert.deepEqual(parseModOrder(DEFAULT_MOD_ORDER), [
+    'BetterInventory-UO.ba2',
+    'InventOmaticPipboy-UO.ba2',
+    'ImprovedPipboyStats.ba2',
+    'CampSwapLock.ba2',
+    'BuffsMeter.ba2',
+    'HUDModLoader.ba2',
+    'ChatMod.ba2',
+  ]);
 });
 
 test('applyArchiveOrder moves the listed archives to the end, in file order', () => {
